@@ -1,0 +1,175 @@
+import SwiftUI
+
+// MARK: - Recipe Mode
+
+enum RecipeInputMode: String, CaseIterable, Identifiable {
+    case url = "URL"
+    case text = "Text"
+    case skip = "Skip"
+
+    var id: String { rawValue }
+}
+
+// MARK: - View
+
+struct AddEditMealView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var existingMeal: Meal?
+    var onSave: (Meal) -> Void
+
+    let presetProteins = ["Chicken", "Beef", "Pork", "Fish", "Shrimp", "Eggs", "Tofu", "Vegetarian", "Other"]
+
+    @State private var name = ""
+    @State private var selectedProtein = "Chicken"
+    @State private var useCustomProtein = false
+    @State private var customProtein = ""
+    @State private var notes = ""
+    @State private var recipeMode: RecipeInputMode = .skip
+    @State private var recipeURL = ""
+    @State private var recipeText = ""
+    @State private var showValidationError = false
+
+    var isEditing: Bool { existingMeal != nil }
+
+    var resolvedProtein: String {
+        useCustomProtein ? customProtein.trimmingCharacters(in: .whitespaces) : selectedProtein
+    }
+
+    var isSaveDisabled: Bool {
+        name.trimmingCharacters(in: .whitespaces).isEmpty || resolvedProtein.isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                // MARK: Meal Info
+                Section {
+                    TextField("Meal name", text: $name)
+
+                    Toggle("Custom protein type", isOn: $useCustomProtein.animation())
+
+                    if useCustomProtein {
+                        TextField("Enter protein type", text: $customProtein)
+                    } else {
+                        Picker("Protein type", selection: $selectedProtein) {
+                            ForEach(presetProteins, id: \.self) { protein in
+                                Text(protein).tag(protein)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Meal Info")
+                } footer: {
+                    if showValidationError && name.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("Meal name is required.")
+                            .foregroundStyle(.red)
+                    } else if showValidationError && resolvedProtein.isEmpty {
+                        Text("Protein type is required.")
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                // MARK: Notes
+                Section("Notes") {
+                    TextField("Optional notes", text: $notes, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+
+                // MARK: Recipe
+                Section {
+                    Picker("Recipe input", selection: $recipeMode) {
+                        ForEach(RecipeInputMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if recipeMode == .url {
+                        TextField("Paste recipe URL", text: $recipeURL)
+                            .keyboardType(.URL)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    } else if recipeMode == .text {
+                        TextField("Paste recipe text", text: $recipeText, axis: .vertical)
+                            .lineLimit(4...10)
+                    } else {
+                        Text("No recipe will be saved.")
+                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                    }
+                } header: {
+                    Text("Recipe")
+                }
+            }
+            .navigationTitle(isEditing ? "Edit Meal" : "Add Meal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") { attemptSave() }
+                        .fontWeight(.semibold)
+                }
+            }
+            .onAppear { prefillIfEditing() }
+        }
+    }
+
+    // MARK: - Prefill for Edit
+
+    func prefillIfEditing() {
+        guard let meal = existingMeal else { return }
+        name = meal.name
+
+        if presetProteins.contains(meal.proteinType) {
+            selectedProtein = meal.proteinType
+            useCustomProtein = false
+        } else {
+            customProtein = meal.proteinType
+            useCustomProtein = true
+        }
+
+        notes = meal.notes ?? ""
+
+        if let url = meal.recipeURL, !url.isEmpty {
+            recipeMode = .url
+            recipeURL = url
+        } else if let text = meal.recipeText, !text.isEmpty {
+            recipeMode = .text
+            recipeText = text
+        } else {
+            recipeMode = .skip
+        }
+    }
+
+    // MARK: - Save
+
+    func attemptSave() {
+        guard !isSaveDisabled else {
+            showValidationError = true
+            return
+        }
+
+        let meal = Meal(
+            id: existingMeal?.id ?? UUID(),
+            name: name.trimmingCharacters(in: .whitespaces),
+            proteinType: resolvedProtein,
+            notes: notes.trimmingCharacters(in: .whitespaces).isEmpty ? nil : notes,
+            recipeText: recipeMode == .text && !recipeText.isEmpty ? recipeText : nil,
+            recipeURL: recipeMode == .url && !recipeURL.isEmpty ? recipeURL : nil
+        )
+
+        onSave(meal)
+        dismiss()
+    }
+}
+
+// MARK: - Previews
+
+#Preview("Add") {
+    AddEditMealView { _ in }
+}
+
+#Preview
