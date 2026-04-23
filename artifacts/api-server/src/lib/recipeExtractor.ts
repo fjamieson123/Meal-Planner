@@ -19,10 +19,24 @@ function stripHtml(html: string): string {
   let s = html;
   s = s.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ");
   s = s.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ");
-  s = s.replace(/<\/?(?:p|li|h[1-6]|div|br|tr|td|section|article)[^>]*>/gi, "\n");
+  s = s.replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ");
+  // Block-level tags become real line breaks. <br> stays as a space so that
+  // method paragraphs that use <br> internally don't get fragmented.
+  s = s.replace(/<\/?(?:p|li|h[1-6]|div|tr|td|section|article|ol|ul)[^>]*>/gi, "\n");
+  s = s.replace(/<br\s*\/?>/gi, " ");
   s = s.replace(/<[^>]+>/g, " ");
-  s = s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'")
-       .replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  s = s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  // Collapse runs of spaces/tabs within a line, but keep newlines intact.
+  s = s.replace(/[ \t]+/g, " ");
   return s;
 }
 
@@ -65,12 +79,34 @@ function isIngredientLine(line: string): boolean {
 }
 
 function isMethodLine(line: string): boolean {
-  if (line.length < 8 || line.length > 600) return false;
+  if (line.length < 4 || line.length > 800) return false;
   const lower = line.toLowerCase();
-  const noise = ["subscribe", "newsletter", "print recipe", "pin recipe", "save recipe", "advertisement", "©", "copyright", "all rights", "jump to", "skip to"];
+  const noise = [
+    "subscribe", "newsletter", "print recipe", "pin recipe", "save recipe",
+    "advertisement", "©", "copyright", "all rights", "jump to", "skip to",
+    "rate this recipe", "leave a review", "share on", "tweet", "facebook",
+  ];
   if (noise.some((n) => lower.includes(n))) return false;
-  if (/^(step\s*)?\d+[.):]?\s/i.test(line)) return true;
-  return line.length >= 15;
+  return true;
+}
+
+function mergeMethodFragments(lines: string[]): string[] {
+  const steps: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const startsNewStep = /^(step\s*)?\d+[.):]?\s/i.test(line);
+    const lastStep = steps[steps.length - 1];
+    if (startsNewStep || steps.length === 0 || !lastStep) {
+      steps.push(line);
+      continue;
+    }
+    // Continuation: glue onto the previous step. Add space unless the previous
+    // step ended with mid-sentence punctuation that already implies a break.
+    const sep = /[.!?:]$/.test(lastStep) && line.length < 15 ? " " : " ";
+    steps[steps.length - 1] = lastStep + sep + line;
+  }
+  return steps;
 }
 
 function parseText(text: string): ParsedRecipe {
@@ -91,7 +127,7 @@ function parseText(text: string): ParsedRecipe {
     ingredients = lines.slice(iStart, end).filter(isIngredientLine);
   }
   if (mStart !== null) {
-    const end = mEnd ?? Math.min(mStart + 60, lines.length);
+    const end = mEnd ?? Math.min(mStart + 120, lines.length);
     methodLines = lines.slice(mStart, end).filter(isMethodLine);
   }
 
@@ -102,7 +138,8 @@ function parseText(text: string): ParsedRecipe {
     }
   }
 
-  return { ingredients, method: methodLines.join("\n") };
+  const steps = mergeMethodFragments(methodLines);
+  return { ingredients, method: steps.join("\n\n") };
 }
 
 export async function extractRecipeFromUrl(url: string): Promise<ParsedRecipe> {
