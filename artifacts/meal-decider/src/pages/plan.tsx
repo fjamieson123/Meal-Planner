@@ -129,24 +129,24 @@ export default function PlanPage() {
       </header>
 
       <div className="p-4 space-y-6 overflow-y-auto pb-24">
-        {!currentPlan && (
-          <div className="space-y-4">
-            <Stepper label="Dinners" value={dinnerCount} onChange={setDinnerCount} min={0} max={14} />
-            <Stepper label="Lunches" value={lunchCount} onChange={setLunchCount} min={0} max={14} />
-            
-            <Button 
-              className="w-full py-6 text-lg rounded-xl shadow-md mt-4" 
-              onClick={handleGenerate}
-              disabled={generatePlanMutation.isPending}
-            >
-              {generatePlanMutation.isPending ? (
-                <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating...</>
-              ) : (
-                <><CalendarDays className="mr-2 h-5 w-5" /> Generate Plan</>
-              )}
-            </Button>
-          </div>
-        )}
+        <div className="space-y-4">
+          <Stepper label="Dinners" value={dinnerCount} onChange={setDinnerCount} min={0} max={14} />
+          <Stepper label="Lunches" value={lunchCount} onChange={setLunchCount} min={0} max={14} />
+
+          <Button
+            className="w-full py-6 text-lg rounded-xl shadow-md mt-4"
+            onClick={handleGenerate}
+            disabled={generatePlanMutation.isPending}
+          >
+            {generatePlanMutation.isPending ? (
+              <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generating...</>
+            ) : currentPlan ? (
+              <><CalendarDays className="mr-2 h-5 w-5" /> Re-roll plan</>
+            ) : (
+              <><CalendarDays className="mr-2 h-5 w-5" /> Generate Plan</>
+            )}
+          </Button>
+        </div>
 
         {planLoading ? (
           <div className="flex justify-center p-12"><Loader2 className="animate-spin text-primary w-8 h-8" /></div>
