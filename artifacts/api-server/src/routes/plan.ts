@@ -17,6 +17,7 @@ function serializeMeal(meal: typeof mealsTable.$inferSelect) {
     ingredients: meal.ingredients ?? [],
     mealType: meal.mealType as "Lunch" | "Dinner" | "Both",
     isLeftoverFriendly: meal.isLeftoverFriendly,
+    servings: meal.servings,
     createdAt: meal.createdAt.toISOString(),
     updatedAt: meal.updatedAt.toISOString(),
   };
@@ -68,6 +69,7 @@ router.post("/plan/generate", async (req, res): Promise<void> => {
     pool: meals,
     lunchCount: parsed.data.lunchCount,
     dinnerCount: parsed.data.dinnerCount,
+    householdSize: parsed.data.householdSize,
   });
 
   // Replace current plan

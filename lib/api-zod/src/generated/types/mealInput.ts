@@ -21,4 +21,9 @@ export interface MealInput {
   ingredients?: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  /**
+   * @minimum 1
+   * @maximum 20
+   */
+  servings: number;
 }

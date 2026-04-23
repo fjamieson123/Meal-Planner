@@ -10,6 +10,7 @@ export const mealsTable = pgTable("meals", {
   ingredients: text("ingredients").array().notNull().default([]),
   mealType: text("meal_type").notNull().default("Dinner"),
   isLeftoverFriendly: boolean("is_leftover_friendly").notNull().default(false),
+  servings: integer("servings").notNull().default(2),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()

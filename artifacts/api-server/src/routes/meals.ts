@@ -26,6 +26,7 @@ function serialize(meal: typeof mealsTable.$inferSelect) {
     ingredients: meal.ingredients ?? [],
     mealType: meal.mealType as "Lunch" | "Dinner" | "Both",
     isLeftoverFriendly: meal.isLeftoverFriendly,
+    servings: meal.servings,
     createdAt: meal.createdAt.toISOString(),
     updatedAt: meal.updatedAt.toISOString(),
   };
@@ -77,6 +78,7 @@ router.post("/meals", async (req, res): Promise<void> => {
       ingredients: parsed.data.ingredients ?? [],
       mealType: parsed.data.mealType,
       isLeftoverFriendly: parsed.data.isLeftoverFriendly,
+      servings: parsed.data.servings,
     })
     .returning();
   res.status(201).json(GetMealResponse.parse(serialize(meal!)));
@@ -118,6 +120,7 @@ router.patch("/meals/:id", async (req, res): Promise<void> => {
       ingredients: parsed.data.ingredients ?? [],
       mealType: parsed.data.mealType,
       isLeftoverFriendly: parsed.data.isLeftoverFriendly,
+      servings: parsed.data.servings,
     })
     .where(eq(mealsTable.id, params.data.id))
     .returning();

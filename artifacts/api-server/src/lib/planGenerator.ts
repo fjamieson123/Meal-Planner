@@ -4,6 +4,7 @@ export interface GenerationOptions {
   pool: Meal[];
   lunchCount: number;
   dinnerCount: number;
+  householdSize: number;
 }
 
 export interface GeneratedEntry {
@@ -75,6 +76,7 @@ function selectMeals(pool: Meal[], count: number): { meals: Meal[]; relaxed: boo
 
 export function generatePlan(opts: GenerationOptions): GenerationResult {
   const { pool, lunchCount, dinnerCount } = opts;
+  const householdSize = Math.max(1, opts.householdSize);
 
   if (pool.length === 0) {
     return {
@@ -98,8 +100,20 @@ export function generatePlan(opts: GenerationOptions): GenerationResult {
     notices.push("No meals tagged as Dinner — using full list.");
   }
 
-  const leftoverDinners = dinners.meals.filter((m) => m.isLeftoverFriendly).slice(0, lunchCount);
-  const remainingLunchCount = Math.max(0, lunchCount - leftoverDinners.length);
+  // For each leftover-friendly dinner, calculate how many extra lunch portions
+  // it provides given the household size. e.g. serves 4, household 2 -> 1 lunch.
+  const leftoverEntries: Meal[] = [];
+  for (const meal of dinners.meals) {
+    if (!meal.isLeftoverFriendly) continue;
+    const leftoverPortions = Math.max(0, (meal.servings ?? householdSize) - householdSize);
+    const lunchesFromThisMeal = Math.floor(leftoverPortions / householdSize);
+    for (let i = 0; i < lunchesFromThisMeal; i++) {
+      if (leftoverEntries.length >= lunchCount) break;
+      leftoverEntries.push(meal);
+    }
+    if (leftoverEntries.length >= lunchCount) break;
+  }
+  const remainingLunchCount = Math.max(0, lunchCount - leftoverEntries.length);
 
   const usedIds = new Set(dinners.meals.map((m) => m.id));
   const preferredLunchPool = effectiveLunchPool.filter((m) => !usedIds.has(m.id));
@@ -116,7 +130,7 @@ export function generatePlan(opts: GenerationOptions): GenerationResult {
   for (const meal of dinners.meals) {
     entries.push({ meal, plannedType: "Dinner", isLeftover: false });
   }
-  for (const meal of leftoverDinners) {
+  for (const meal of leftoverEntries) {
     entries.push({ meal, plannedType: "Lunch", isLeftover: true });
   }
   for (const meal of lunches.meals) {

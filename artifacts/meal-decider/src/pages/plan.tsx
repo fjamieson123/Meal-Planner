@@ -20,6 +20,7 @@ export default function PlanPage() {
 
   const [dinnerCount, setDinnerCount] = useState(5);
   const [lunchCount, setLunchCount] = useState(5);
+  const [householdSize, setHouseholdSize] = useState(2);
 
   const { data: currentPlan, isLoading: planLoading } = useGetCurrentPlan();
   const generatePlanMutation = useGeneratePlan();
@@ -42,7 +43,7 @@ export default function PlanPage() {
     }
 
     generatePlanMutation.mutate(
-      { data: { dinnerCount, lunchCount } },
+      { data: { dinnerCount, lunchCount, householdSize } },
       {
         onSuccess: () => {
           toast.success("Plan generated!");
@@ -130,8 +131,12 @@ export default function PlanPage() {
 
       <div className="p-4 space-y-6 overflow-y-auto pb-24">
         <div className="space-y-4">
+          <Stepper label="Household" value={householdSize} onChange={setHouseholdSize} min={1} max={12} />
           <Stepper label="Dinners" value={dinnerCount} onChange={setDinnerCount} min={0} max={14} />
           <Stepper label="Lunches" value={lunchCount} onChange={setLunchCount} min={0} max={14} />
+          <p className="text-xs text-muted-foreground px-2">
+            Lunches are filled first from leftovers when a dinner serves more people than your household.
+          </p>
 
           <Button
             className="w-full py-6 text-lg rounded-xl shadow-md mt-4"

@@ -17,6 +17,8 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary List all meals
  */
+export const listMealsResponseServingsMax = 20;
+
 export const ListMealsResponseItem = zod.object({
   id: zod.number(),
   name: zod.string(),
@@ -27,6 +29,7 @@ export const ListMealsResponseItem = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  servings: zod.number().min(1).max(listMealsResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -35,6 +38,8 @@ export const ListMealsResponse = zod.array(ListMealsResponseItem);
 /**
  * @summary Create a meal
  */
+
+export const createMealBodyServingsMax = 20;
 
 export const CreateMealBody = zod.object({
   name: zod.string().min(1),
@@ -45,11 +50,14 @@ export const CreateMealBody = zod.object({
   ingredients: zod.array(zod.string()).optional(),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  servings: zod.number().min(1).max(createMealBodyServingsMax),
 });
 
 export const GetMealParams = zod.object({
   id: zod.coerce.number(),
 });
+
+export const getMealResponseServingsMax = 20;
 
 export const GetMealResponse = zod.object({
   id: zod.number(),
@@ -61,6 +69,7 @@ export const GetMealResponse = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  servings: zod.number().min(1).max(getMealResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -68,6 +77,8 @@ export const GetMealResponse = zod.object({
 export const UpdateMealParams = zod.object({
   id: zod.coerce.number(),
 });
+
+export const updateMealBodyServingsMax = 20;
 
 export const UpdateMealBody = zod.object({
   name: zod.string().min(1),
@@ -78,7 +89,10 @@ export const UpdateMealBody = zod.object({
   ingredients: zod.array(zod.string()).optional(),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  servings: zod.number().min(1).max(updateMealBodyServingsMax),
 });
+
+export const updateMealResponseServingsMax = 20;
 
 export const UpdateMealResponse = zod.object({
   id: zod.number(),
@@ -90,6 +104,7 @@ export const UpdateMealResponse = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  servings: zod.number().min(1).max(updateMealResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -127,6 +142,8 @@ export const generatePlanBodyLunchCountMax = 14;
 export const generatePlanBodyDinnerCountMin = 0;
 export const generatePlanBodyDinnerCountMax = 14;
 
+export const generatePlanBodyHouseholdSizeMax = 12;
+
 export const GeneratePlanBody = zod.object({
   lunchCount: zod
     .number()
@@ -136,7 +153,10 @@ export const GeneratePlanBody = zod.object({
     .number()
     .min(generatePlanBodyDinnerCountMin)
     .max(generatePlanBodyDinnerCountMax),
+  householdSize: zod.number().min(1).max(generatePlanBodyHouseholdSizeMax),
 });
+
+export const generatePlanResponseEntriesItemMealServingsMax = 20;
 
 export const GeneratePlanResponse = zod.object({
   id: zod.number(),
@@ -153,6 +173,10 @@ export const GeneratePlanResponse = zod.object({
         ingredients: zod.array(zod.string()),
         mealType: zod.enum(["Lunch", "Dinner", "Both"]),
         isLeftoverFriendly: zod.boolean(),
+        servings: zod
+          .number()
+          .min(1)
+          .max(generatePlanResponseEntriesItemMealServingsMax),
         createdAt: zod.coerce.date(),
         updatedAt: zod.coerce.date(),
       }),
@@ -169,6 +193,8 @@ export const GeneratePlanResponse = zod.object({
 /**
  * @summary Fetch the currently saved plan, if any
  */
+export const getCurrentPlanResponseOneEntriesItemMealServingsMax = 20;
+
 export const GetCurrentPlanResponse = zod.union([
   zod.object({
     id: zod.number(),
@@ -185,6 +211,10 @@ export const GetCurrentPlanResponse = zod.union([
           ingredients: zod.array(zod.string()),
           mealType: zod.enum(["Lunch", "Dinner", "Both"]),
           isLeftoverFriendly: zod.boolean(),
+          servings: zod
+            .number()
+            .min(1)
+            .max(getCurrentPlanResponseOneEntriesItemMealServingsMax),
           createdAt: zod.coerce.date(),
           updatedAt: zod.coerce.date(),
         }),

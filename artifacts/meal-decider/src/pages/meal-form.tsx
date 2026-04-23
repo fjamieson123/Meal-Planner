@@ -54,6 +54,7 @@ const mealSchema = z.object({
   proteinType: z.string().min(1, "Protein type is required"),
   mealType: z.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: z.boolean(),
+  servings: z.coerce.number().int().min(1, "Must serve at least 1").max(20, "Max 20"),
   ingredients: z.array(z.object({ value: z.string().min(1, "Ingredient cannot be empty") })).min(1, "At least one ingredient is required"),
   notes: z.string().nullable().optional(),
   recipeText: z.string().nullable().optional(),
@@ -89,6 +90,7 @@ export default function MealFormPage() {
       proteinType: "Chicken",
       mealType: "Dinner",
       isLeftoverFriendly: false,
+      servings: 2,
       ingredients: [{ value: "" }],
       notes: "",
       recipeText: "",
@@ -111,6 +113,7 @@ export default function MealFormPage() {
         proteinType: existingMeal.proteinType,
         mealType: existingMeal.mealType as any,
         isLeftoverFriendly: existingMeal.isLeftoverFriendly,
+        servings: existingMeal.servings ?? 2,
         ingredients: existingMeal.ingredients.map(i => ({ value: i })),
         notes: existingMeal.notes || "",
         recipeText: existingMeal.recipeText || "",
@@ -313,13 +316,54 @@ export default function MealFormPage() {
 
               <FormField
                 control={form.control}
+                name="servings"
+                render={({ field }) => (
+                  <FormItem className="rounded-xl border p-4 shadow-sm bg-background">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <FormLabel className="text-base">How many does it serve?</FormLabel>
+                        <FormDescription>
+                          The recipe yields this many portions.
+                        </FormDescription>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-10 w-10 rounded-full"
+                          onClick={() => field.onChange(Math.max(1, (field.value ?? 2) - 1))}
+                          disabled={(field.value ?? 2) <= 1}
+                        >
+                          -
+                        </Button>
+                        <span className="text-xl font-bold w-6 text-center">{field.value ?? 2}</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-10 w-10 rounded-full text-primary border-primary/20 hover:bg-primary/10"
+                          onClick={() => field.onChange(Math.min(20, (field.value ?? 2) + 1))}
+                          disabled={(field.value ?? 2) >= 20}
+                        >
+                          +
+                        </Button>
+                      </div>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
                 name="isLeftoverFriendly"
                 render={({ field }) => (
                   <FormItem className="flex flex-row items-center justify-between rounded-xl border p-4 shadow-sm bg-background">
                     <div className="space-y-0.5">
                       <FormLabel className="text-base">Leftover friendly?</FormLabel>
                       <FormDescription>
-                        Can this be eaten for lunch the next day?
+                        Do leftovers reheat well for lunch the next day?
                       </FormDescription>
                     </div>
                     <FormControl>

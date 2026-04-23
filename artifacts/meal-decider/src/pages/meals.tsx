@@ -141,6 +141,9 @@ export default function MealsPage() {
                         <Badge variant="outline" className="text-xs">
                           {meal.mealType}
                         </Badge>
+                        <Badge variant="outline" className="text-xs">
+                          Serves {meal.servings}
+                        </Badge>
                         {meal.isLeftoverFriendly && (
                           <Badge variant="outline" className="border-accent text-accent-foreground text-xs bg-accent/10">
                             Great for leftovers

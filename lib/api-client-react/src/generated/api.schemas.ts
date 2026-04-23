@@ -38,6 +38,11 @@ export interface Meal {
   ingredients: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  /**
+   * @minimum 1
+   * @maximum 20
+   */
+  servings: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +61,11 @@ export interface MealInput {
   ingredients?: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  /**
+   * @minimum 1
+   * @maximum 20
+   */
+  servings: number;
 }
 
 export type MealStatsByProteinItem = {
@@ -86,6 +96,11 @@ export interface GeneratePlanInput {
    * @maximum 14
    */
   dinnerCount: number;
+  /**
+   * @minimum 1
+   * @maximum 12
+   */
+  householdSize: number;
 }
 
 export interface PlanEntry {

@@ -17,4 +17,9 @@ export interface GeneratePlanInput {
    * @maximum 14
    */
   dinnerCount: number;
+  /**
+   * @minimum 1
+   * @maximum 12
+   */
+  householdSize: number;
 }

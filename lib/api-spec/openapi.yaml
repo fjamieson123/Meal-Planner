@@ -258,6 +258,10 @@ components:
         mealType:
           $ref: "#/components/schemas/MealType"
         isLeftoverFriendly: { type: boolean }
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 20
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
       required:
@@ -267,6 +271,7 @@ components:
         - ingredients
         - mealType
         - isLeftoverFriendly
+        - servings
         - createdAt
         - updatedAt
 
@@ -287,7 +292,11 @@ components:
         mealType:
           $ref: "#/components/schemas/MealType"
         isLeftoverFriendly: { type: boolean }
-      required: [name, proteinType, mealType, isLeftoverFriendly]
+        servings:
+          type: integer
+          minimum: 1
+          maximum: 20
+      required: [name, proteinType, mealType, isLeftoverFriendly, servings]
 
     MealStats:
       type: object
@@ -324,7 +333,11 @@ components:
           type: integer
           minimum: 0
           maximum: 14
-      required: [lunchCount, dinnerCount]
+        householdSize:
+          type: integer
+          minimum: 1
+          maximum: 12
+      required: [lunchCount, dinnerCount, householdSize]
 
     PlanEntry:
       type: object
