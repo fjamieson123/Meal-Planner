@@ -29,7 +29,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-col min-h-[100dvh] bg-background">
-      <main className="flex-1 w-full max-w-md mx-auto pb-20 sm:pb-0 sm:pt-4 sm:px-4 relative">
+      <main className="flex-1 w-full max-w-md mx-auto pb-20 sm:pt-4 sm:px-4 relative">
         {/* Mobile content wrapper with max-width for better display on large screens while retaining mobile-first feel */}
         <div className="bg-background sm:bg-card sm:border sm:rounded-2xl sm:shadow-sm sm:overflow-hidden min-h-[100dvh] sm:min-h-[85vh] relative pb-24 sm:pb-0">
           {children}
@@ -37,7 +37,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Bottom Navigation for Mobile */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/80 backdrop-blur-xl border-t sm:hidden pb-safe">
+      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/80 backdrop-blur-xl border-t pb-safe">
         <div className="flex items-center justify-around h-16 px-4">
           {navItems.map((item) => (
             <Link key={item.href} href={item.href} className="flex-1">
@@ -70,7 +70,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </nav>
       
       {/* Safe area spacing for iOS bottom bar */}
-      <div className="h-safe sm:hidden bg-card/80 backdrop-blur-xl fixed bottom-0 left-0 right-0 z-40 w-full" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}></div>
+      <div className="h-safe bg-card/80 backdrop-blur-xl fixed bottom-0 left-0 right-0 z-40 w-full" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}></div>
     </div>
   );
 }
