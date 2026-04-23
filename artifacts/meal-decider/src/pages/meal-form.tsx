@@ -335,7 +335,7 @@ export default function MealFormPage() {
 
             <div className="space-y-4 bg-card p-5 rounded-2xl border shadow-sm">
               <div className="flex items-center justify-between">
-                <FormLabel className="text-base">Ingredients</FormLabel>
+                <Label className="text-base">Ingredients</Label>
               </div>
               
               <div className="space-y-2">
@@ -380,7 +380,7 @@ export default function MealFormPage() {
             </div>
 
             <div className="space-y-4 bg-card p-5 rounded-2xl border shadow-sm">
-              <FormLabel className="text-base">Recipe & Notes</FormLabel>
+              <Label className="text-base">Recipe & Notes</Label>
               
               <Tabs value={recipeMode} onValueChange={(v: any) => setRecipeMode(v)} className="w-full">
                 <TabsList className="grid w-full grid-cols-3">
