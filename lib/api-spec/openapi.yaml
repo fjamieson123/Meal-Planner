@@ -3,20 +3,27 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: MealDecider API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: meals
+    description: Meal CRUD
+  - name: plan
+    description: Meal plan generation
+  - name: shopping
+    description: Shopping list state
+  - name: recipe
+    description: Recipe extraction
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +31,362 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /meals:
+    get:
+      operationId: listMeals
+      tags: [meals]
+      summary: List all meals
+      responses:
+        "200":
+          description: List of meals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Meal"
+    post:
+      operationId: createMeal
+      tags: [meals]
+      summary: Create a meal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MealInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meal"
+
+  /meals/{id}:
+    get:
+      operationId: getMeal
+      tags: [meals]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Meal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meal"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateMeal
+      tags: [meals]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MealInput"
+      responses:
+        "200":
+          description: Updated meal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meal"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteMeal
+      tags: [meals]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /meals/stats:
+    get:
+      operationId: getMealStats
+      tags: [meals]
+      summary: Aggregate counts by protein and meal type
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealStats"
+
+  /plan/generate:
+    post:
+      operationId: generatePlan
+      tags: [plan]
+      summary: Generate a new meal plan and persist it as the current plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeneratePlanInput"
+      responses:
+        "200":
+          description: Generated plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+
+  /plan/current:
+    get:
+      operationId: getCurrentPlan
+      tags: [plan]
+      summary: Fetch the currently saved plan, if any
+      responses:
+        "200":
+          description: Current plan or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanOrNull"
+    delete:
+      operationId: clearCurrentPlan
+      tags: [plan]
+      responses:
+        "204":
+          description: Cleared
+
+  /shopping/state:
+    get:
+      operationId: getShoppingState
+      tags: [shopping]
+      summary: Fetch persisted checked state for shopping items
+      responses:
+        "200":
+          description: List of checked items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShoppingCheck"
+    post:
+      operationId: setShoppingItem
+      tags: [shopping]
+      summary: Mark a shopping item as checked or unchecked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShoppingCheckInput"
+      responses:
+        "200":
+          description: Updated state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShoppingCheck"
+
+  /recipe/extract:
+    post:
+      operationId: extractRecipe
+      tags: [recipe]
+      summary: Fetch a recipe URL and parse ingredients + method
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExtractRecipeInput"
+      responses:
+        "200":
+          description: Parsed recipe
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExtractedRecipe"
+        "400":
+          description: Bad URL or fetch failed
+
 components:
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
+        status: { type: string }
+      required: [status]
 
+    MealType:
+      type: string
+      enum: [Lunch, Dinner, Both]
+
+    PlannedMealType:
+      type: string
+      enum: [Lunch, Dinner]
+
+    Meal:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        proteinType: { type: string }
+        notes:
+          type: ["string", "null"]
+        recipeText:
+          type: ["string", "null"]
+        recipeURL:
+          type: ["string", "null"]
+        ingredients:
+          type: array
+          items: { type: string }
+        mealType:
+          $ref: "#/components/schemas/MealType"
+        isLeftoverFriendly: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required:
+        - id
+        - name
+        - proteinType
+        - ingredients
+        - mealType
+        - isLeftoverFriendly
+        - createdAt
+        - updatedAt
+
+    MealInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1 }
+        proteinType: { type: string, minLength: 1 }
+        notes:
+          type: ["string", "null"]
+        recipeText:
+          type: ["string", "null"]
+        recipeURL:
+          type: ["string", "null"]
+        ingredients:
+          type: array
+          items: { type: string }
+        mealType:
+          $ref: "#/components/schemas/MealType"
+        isLeftoverFriendly: { type: boolean }
+      required: [name, proteinType, mealType, isLeftoverFriendly]
+
+    MealStats:
+      type: object
+      properties:
+        total: { type: integer }
+        byProtein:
+          type: array
+          items:
+            type: object
+            properties:
+              proteinType: { type: string }
+              count: { type: integer }
+            required: [proteinType, count]
+        byMealType:
+          type: array
+          items:
+            type: object
+            properties:
+              mealType:
+                $ref: "#/components/schemas/MealType"
+              count: { type: integer }
+            required: [mealType, count]
+        leftoverFriendlyCount: { type: integer }
+      required: [total, byProtein, byMealType, leftoverFriendlyCount]
+
+    GeneratePlanInput:
+      type: object
+      properties:
+        lunchCount:
+          type: integer
+          minimum: 0
+          maximum: 14
+        dinnerCount:
+          type: integer
+          minimum: 0
+          maximum: 14
+      required: [lunchCount, dinnerCount]
+
+    PlanEntry:
+      type: object
+      properties:
+        id: { type: string }
+        meal:
+          $ref: "#/components/schemas/Meal"
+        plannedType:
+          $ref: "#/components/schemas/PlannedMealType"
+        isLeftover: { type: boolean }
+        position: { type: integer }
+      required: [id, meal, plannedType, isLeftover, position]
+
+    Plan:
+      type: object
+      properties:
+        id: { type: integer }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanEntry"
+        constraintsRelaxed: { type: boolean }
+        message:
+          type: ["string", "null"]
+        createdAt: { type: string, format: date-time }
+      required: [id, entries, constraintsRelaxed, createdAt]
+
+    PlanOrNull:
+      oneOf:
+        - $ref: "#/components/schemas/Plan"
+        - type: "null"
+
+    ShoppingCheck:
+      type: object
+      properties:
+        mealId: { type: integer }
+        ingredient: { type: string }
+        checked: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+      required: [mealId, ingredient, checked, updatedAt]
+
+    ShoppingCheckInput:
+      type: object
+      properties:
+        mealId: { type: integer }
+        ingredient: { type: string, minLength: 1 }
+        checked: { type: boolean }
+      required: [mealId, ingredient, checked]
+
+    ExtractRecipeInput:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+      required: [url]
+
+    ExtractedRecipe:
+      type: object
+      properties:
+        ingredients:
+          type: array
+          items: { type: string }
+        method: { type: string }
+      required: [ingredients, method]
