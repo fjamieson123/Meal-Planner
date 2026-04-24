@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, mealsTable } from "@workspace/db";
 import {
   CreateMealBody,
@@ -12,8 +12,11 @@ import {
   UpdateMealResponse,
   GetMealStatsResponse,
 } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
+
+router.use(requireAuth);
 
 function serialize(meal: typeof mealsTable.$inferSelect) {
   return {
@@ -32,13 +35,17 @@ function serialize(meal: typeof mealsTable.$inferSelect) {
   };
 }
 
-router.get("/meals", async (_req, res): Promise<void> => {
-  const meals = await db.select().from(mealsTable).orderBy(mealsTable.name);
+router.get("/meals", async (req, res): Promise<void> => {
+  const meals = await db
+    .select()
+    .from(mealsTable)
+    .where(eq(mealsTable.userId, req.userId!))
+    .orderBy(mealsTable.name);
   res.json(ListMealsResponse.parse(meals.map(serialize)));
 });
 
-router.get("/meals/stats", async (_req, res): Promise<void> => {
-  const meals = await db.select().from(mealsTable);
+router.get("/meals/stats", async (req, res): Promise<void> => {
+  const meals = await db.select().from(mealsTable).where(eq(mealsTable.userId, req.userId!));
   const byProteinMap = new Map<string, number>();
   const byMealTypeMap = new Map<string, number>();
   let leftoverCount = 0;
@@ -70,6 +77,7 @@ router.post("/meals", async (req, res): Promise<void> => {
   const [meal] = await db
     .insert(mealsTable)
     .values({
+      userId: req.userId!,
       name: parsed.data.name,
       proteinType: parsed.data.proteinType,
       notes: parsed.data.notes ?? null,
@@ -90,7 +98,10 @@ router.get("/meals/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [meal] = await db.select().from(mealsTable).where(eq(mealsTable.id, params.data.id));
+  const [meal] = await db
+    .select()
+    .from(mealsTable)
+    .where(and(eq(mealsTable.id, params.data.id), eq(mealsTable.userId, req.userId!)));
   if (!meal) {
     res.status(404).json({ error: "Meal not found" });
     return;
@@ -122,7 +133,7 @@ router.patch("/meals/:id", async (req, res): Promise<void> => {
       isLeftoverFriendly: parsed.data.isLeftoverFriendly,
       servings: parsed.data.servings,
     })
-    .where(eq(mealsTable.id, params.data.id))
+    .where(and(eq(mealsTable.id, params.data.id), eq(mealsTable.userId, req.userId!)))
     .returning();
   if (!meal) {
     res.status(404).json({ error: "Meal not found" });
@@ -137,11 +148,12 @@ router.delete("/meals/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  await db.delete(mealsTable).where(eq(mealsTable.id, params.data.id));
+  await db
+    .delete(mealsTable)
+    .where(and(eq(mealsTable.id, params.data.id), eq(mealsTable.userId, req.userId!)));
   res.sendStatus(204);
 });
 
-// Touch sql import to silence unused warnings if any
 void sql;
 
 export default router;

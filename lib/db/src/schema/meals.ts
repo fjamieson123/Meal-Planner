@@ -2,6 +2,7 @@ import { pgTable, serial, text, boolean, timestamp, integer, primaryKey, uniqueI
 
 export const mealsTable = pgTable("meals", {
   id: serial("id").primaryKey(),
+  userId: text("user_id"),
   name: text("name").notNull(),
   proteinType: text("protein_type").notNull(),
   notes: text("notes"),
@@ -22,6 +23,7 @@ export type Meal = typeof mealsTable.$inferSelect;
 
 export const plansTable = pgTable("plans", {
   id: serial("id").primaryKey(),
+  userId: text("user_id"),
   isCurrent: boolean("is_current").notNull().default(false),
   constraintsRelaxed: boolean("constraints_relaxed").notNull().default(false),
   message: text("message"),

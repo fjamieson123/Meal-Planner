@@ -1,16 +1,39 @@
 import { Router, type IRouter } from "express";
-import { and, eq } from "drizzle-orm";
-import { db, shoppingChecksTable } from "@workspace/db";
+import { and, eq, inArray } from "drizzle-orm";
+import { db, mealsTable, shoppingChecksTable } from "@workspace/db";
 import {
   GetShoppingStateResponse,
   SetShoppingItemBody,
   SetShoppingItemResponse,
 } from "@workspace/api-zod";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-router.get("/shopping/state", async (_req, res): Promise<void> => {
-  const rows = await db.select().from(shoppingChecksTable);
+router.use(requireAuth);
+
+async function getOwnedMealId(userId: string, mealId: number): Promise<boolean> {
+  const [meal] = await db
+    .select({ id: mealsTable.id })
+    .from(mealsTable)
+    .where(and(eq(mealsTable.id, mealId), eq(mealsTable.userId, userId)));
+  return !!meal;
+}
+
+router.get("/shopping/state", async (req, res): Promise<void> => {
+  const myMeals = await db
+    .select({ id: mealsTable.id })
+    .from(mealsTable)
+    .where(eq(mealsTable.userId, req.userId!));
+  const ids = myMeals.map((m) => m.id);
+  if (ids.length === 0) {
+    res.json(GetShoppingStateResponse.parse([]));
+    return;
+  }
+  const rows = await db
+    .select()
+    .from(shoppingChecksTable)
+    .where(inArray(shoppingChecksTable.mealId, ids));
   res.json(
     GetShoppingStateResponse.parse(
       rows.map((r) => ({
@@ -30,6 +53,12 @@ router.post("/shopping/state", async (req, res): Promise<void> => {
     return;
   }
   const { mealId, ingredient, checked } = parsed.data;
+
+  const owned = await getOwnedMealId(req.userId!, mealId);
+  if (!owned) {
+    res.status(404).json({ error: "Meal not found" });
+    return;
+  }
 
   await db
     .insert(shoppingChecksTable)

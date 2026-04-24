@@ -1,10 +1,13 @@
 import { Router, type IRouter } from "express";
-import { eq, asc, desc } from "drizzle-orm";
+import { and, eq, asc, desc } from "drizzle-orm";
 import { db, mealsTable, plansTable, planEntriesTable } from "@workspace/db";
 import { GeneratePlanBody, GeneratePlanResponse, GetCurrentPlanResponse } from "@workspace/api-zod";
 import { generatePlan } from "../lib/planGenerator";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
+
+router.use(requireAuth);
 
 function serializeMeal(meal: typeof mealsTable.$inferSelect) {
   return {
@@ -23,11 +26,11 @@ function serializeMeal(meal: typeof mealsTable.$inferSelect) {
   };
 }
 
-async function loadCurrentPlanShape() {
+async function loadCurrentPlanShape(userId: string) {
   const [plan] = await db
     .select()
     .from(plansTable)
-    .where(eq(plansTable.isCurrent, true))
+    .where(and(eq(plansTable.isCurrent, true), eq(plansTable.userId, userId)))
     .orderBy(desc(plansTable.createdAt))
     .limit(1);
   if (!plan) return null;
@@ -64,7 +67,7 @@ router.post("/plan/generate", async (req, res): Promise<void> => {
     return;
   }
 
-  const meals = await db.select().from(mealsTable);
+  const meals = await db.select().from(mealsTable).where(eq(mealsTable.userId, req.userId!));
   const result = generatePlan({
     pool: meals,
     lunchCount: parsed.data.lunchCount,
@@ -72,12 +75,16 @@ router.post("/plan/generate", async (req, res): Promise<void> => {
     householdSize: parsed.data.householdSize,
   });
 
-  // Replace current plan
-  await db.update(plansTable).set({ isCurrent: false }).where(eq(plansTable.isCurrent, true));
+  // Replace current plan for this user
+  await db
+    .update(plansTable)
+    .set({ isCurrent: false })
+    .where(and(eq(plansTable.isCurrent, true), eq(plansTable.userId, req.userId!)));
 
   const [plan] = await db
     .insert(plansTable)
     .values({
+      userId: req.userId!,
       isCurrent: true,
       constraintsRelaxed: result.constraintsRelaxed,
       message: result.message,
@@ -96,17 +103,20 @@ router.post("/plan/generate", async (req, res): Promise<void> => {
     );
   }
 
-  const shape = await loadCurrentPlanShape();
+  const shape = await loadCurrentPlanShape(req.userId!);
   res.json(GeneratePlanResponse.parse(shape));
 });
 
-router.get("/plan/current", async (_req, res): Promise<void> => {
-  const shape = await loadCurrentPlanShape();
+router.get("/plan/current", async (req, res): Promise<void> => {
+  const shape = await loadCurrentPlanShape(req.userId!);
   res.json(GetCurrentPlanResponse.parse(shape));
 });
 
-router.delete("/plan/current", async (_req, res): Promise<void> => {
-  await db.update(plansTable).set({ isCurrent: false }).where(eq(plansTable.isCurrent, true));
+router.delete("/plan/current", async (req, res): Promise<void> => {
+  await db
+    .update(plansTable)
+    .set({ isCurrent: false })
+    .where(and(eq(plansTable.isCurrent, true), eq(plansTable.userId, req.userId!)));
   res.sendStatus(204);
 });
 
