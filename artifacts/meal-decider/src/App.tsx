@@ -18,6 +18,8 @@ import MealsPage from "@/pages/meals";
 import MealFormPage from "@/pages/meal-form";
 import PlanPage from "@/pages/plan";
 import ShoppingPage from "@/pages/shopping";
+import SettingsPage from "@/pages/settings";
+import SharePage from "@/pages/share";
 import LandingPage from "@/pages/landing";
 
 const queryClient = new QueryClient({
@@ -41,6 +43,14 @@ function stripBase(path: string): string {
   return basePath && path.startsWith(basePath)
     ? path.slice(basePath.length) || "/"
     : path;
+}
+
+function getAuthRedirect(): string {
+  if (typeof window === "undefined") return basePath || "/";
+  const params = new URLSearchParams(window.location.search);
+  const redirect = params.get("redirect");
+  if (redirect && redirect.startsWith(basePath || "/")) return redirect;
+  return basePath || "/";
 }
 
 const clerkAppearance = {
@@ -93,26 +103,28 @@ const clerkAppearance = {
 };
 
 function SignInPage() {
+  const redirect = getAuthRedirect();
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
       <SignIn
         routing="path"
         path={`${basePath}/sign-in`}
-        signUpUrl={`${basePath}/sign-up`}
-        forceRedirectUrl={basePath || "/"}
+        signUpUrl={`${basePath}/sign-up?redirect=${encodeURIComponent(stripBase(redirect))}`}
+        forceRedirectUrl={redirect}
       />
     </div>
   );
 }
 
 function SignUpPage() {
+  const redirect = getAuthRedirect();
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background px-4">
       <SignUp
         routing="path"
         path={`${basePath}/sign-up`}
-        signInUrl={`${basePath}/sign-in`}
-        forceRedirectUrl={basePath || "/"}
+        signInUrl={`${basePath}/sign-in?redirect=${encodeURIComponent(stripBase(redirect))}`}
+        forceRedirectUrl={redirect}
       />
     </div>
   );
@@ -141,6 +153,22 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
       </Show>
       <Show when="signed-out">
         <Redirect to="/" />
+      </Show>
+    </>
+  );
+}
+
+function ShareRoute({ params }: { params: { code: string } }) {
+  const next = `${basePath}/share/${params.code}`;
+  return (
+    <>
+      <Show when="signed-in">
+        <Layout>
+          <SharePage code={params.code} />
+        </Layout>
+      </Show>
+      <Show when="signed-out">
+        <Redirect to={`/sign-in?redirect=${encodeURIComponent(next)}`} />
       </Show>
     </>
   );
@@ -210,6 +238,12 @@ function ClerkProviderWithRoutes() {
             </Route>
             <Route path="/shopping">
               <ProtectedRoute><ShoppingPage /></ProtectedRoute>
+            </Route>
+            <Route path="/settings">
+              <ProtectedRoute><SettingsPage /></ProtectedRoute>
+            </Route>
+            <Route path="/share/:code">
+              {(params) => <ShareRoute params={params as { code: string }} />}
             </Route>
             <Route component={NotFound} />
           </Switch>

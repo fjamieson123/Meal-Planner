@@ -38,6 +38,8 @@ export interface Meal {
   ingredients: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  isHidden: boolean;
+  tags: string[];
   /**
    * @minimum 1
    * @maximum 20
@@ -61,6 +63,8 @@ export interface MealInput {
   ingredients?: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  isHidden?: boolean;
+  tags?: string[];
   /**
    * @minimum 1
    * @maximum 20
@@ -101,6 +105,8 @@ export interface GeneratePlanInput {
    * @maximum 12
    */
   householdSize: number;
+  tags?: string[];
+  includeHidden?: boolean;
 }
 
 export interface PlanEntry {
@@ -141,6 +147,48 @@ export interface ExtractRecipeInput {
 }
 
 export interface ExtractedRecipe {
+  /** @nullable */
+  name?: string | null;
+  /** @nullable */
+  proteinGuess?: string | null;
+  /** @nullable */
+  servings?: number | null;
   ingredients: string[];
   method: string;
 }
+
+export type UserSettingsProteinLimits = { [key: string]: number };
+
+export interface UserSettings {
+  proteinLimits: UserSettingsProteinLimits;
+  /**
+   * @minimum 1
+   * @maximum 14
+   */
+  defaultMaxPerProtein: number;
+}
+
+export type UserSettingsInputProteinLimits = { [key: string]: number };
+
+export interface UserSettingsInput {
+  proteinLimits?: UserSettingsInputProteinLimits;
+  /**
+   * @minimum 1
+   * @maximum 14
+   */
+  defaultMaxPerProtein?: number;
+}
+
+export interface MealShareInfo {
+  code: string;
+  url: string;
+}
+
+export interface MealSharePreview {
+  meal: Meal;
+  alreadyOwned: boolean;
+}
+
+export type SetMealHiddenBody = {
+  isHidden: boolean;
+};

@@ -1,4 +1,7 @@
-interface ParsedRecipe {
+interface ExtractedRecipe {
+  name: string | null;
+  proteinGuess: string | null;
+  servings: number | null;
   ingredients: string[];
   method: string;
 }
@@ -15,17 +18,34 @@ const STOP_HEADERS = [
   "reviews", "subscribe", "newsletter", "about this recipe", "equipment",
 ];
 
+// Order matters: more specific first.
+const PROTEIN_KEYWORDS: Array<{ protein: string; keywords: string[] }> = [
+  { protein: "Fish", keywords: ["salmon", "tuna", "cod", "haddock", "trout", "snapper", "barramundi", "mackerel", "sardine", "anchovy", "fish fillet", "white fish", "fish "] },
+  { protein: "Shrimp", keywords: ["shrimp", "prawn"] },
+  { protein: "Chicken", keywords: ["chicken", "rooster", "poultry"] },
+  { protein: "Beef", keywords: ["beef", "steak", "mince", "ground beef", "brisket", "ribeye", "sirloin"] },
+  { protein: "Pork", keywords: ["pork", "bacon", "ham", "sausage", "chorizo", "pancetta", "prosciutto"] },
+  { protein: "Eggs", keywords: ["egg", "eggs", "frittata", "omelet", "omelette", "quiche"] },
+  { protein: "Tofu", keywords: ["tofu", "tempeh"] },
+];
+
+const VEG_HINTS = ["vegetarian", "vegan", "plant-based", "lentil", "chickpea", "black bean", "kidney bean"];
+
 function stripHtml(html: string): string {
   let s = html;
   s = s.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ");
   s = s.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ");
   s = s.replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ");
-  // Block-level tags become real line breaks. <br> stays as a space so that
-  // method paragraphs that use <br> internally don't get fragmented.
   s = s.replace(/<\/?(?:p|li|h[1-6]|div|tr|td|section|article|ol|ul)[^>]*>/gi, "\n");
   s = s.replace(/<br\s*\/?>/gi, " ");
   s = s.replace(/<[^>]+>/g, " ");
-  s = s
+  s = decodeEntities(s);
+  s = s.replace(/[ \t]+/g, " ");
+  return s;
+}
+
+function decodeEntities(s: string): string {
+  return s
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&#39;/g, "'")
@@ -33,11 +53,8 @@ function stripHtml(html: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code, 10)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
-  // Collapse runs of spaces/tabs within a line, but keep newlines intact.
-  s = s.replace(/[ \t]+/g, " ");
-  return s;
+    .replace(/&#(\d+);/g, (_, c) => String.fromCharCode(parseInt(c, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, c) => String.fromCharCode(parseInt(c, 16)));
 }
 
 function findSection(lines: string[], headers: string[], after = 0): number | null {
@@ -101,22 +118,19 @@ function mergeMethodFragments(lines: string[]): string[] {
       steps.push(line);
       continue;
     }
-    // Continuation: glue onto the previous step. Add space unless the previous
-    // step ended with mid-sentence punctuation that already implies a break.
-    const sep = /[.!?:]$/.test(lastStep) && line.length < 15 ? " " : " ";
-    steps[steps.length - 1] = lastStep + sep + line;
+    steps[steps.length - 1] = lastStep + " " + line;
   }
   return steps;
 }
 
-function parseText(text: string): ParsedRecipe {
+function parseText(text: string): { ingredients: string[]; method: string } {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
   const iStart = findSection(lines, INGREDIENT_HEADERS);
-  const mStart = findSection(lines, METHOD_HEADERS, (iStart ?? 0));
+  const mStart = findSection(lines, METHOD_HEADERS, iStart ?? 0);
   const mEnd = findSection(lines, STOP_HEADERS, (mStart ?? 0) + 1);
 
   let ingredients: string[] = [];
@@ -142,7 +156,154 @@ function parseText(text: string): ParsedRecipe {
   return { ingredients, method: steps.join("\n\n") };
 }
 
-export async function extractRecipeFromUrl(url: string): Promise<ParsedRecipe> {
+// ----- JSON-LD parsing -----
+
+function extractJsonLdBlocks(html: string): unknown[] {
+  const blocks: unknown[] = [];
+  const re = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const raw = (m[1] ?? "").trim();
+    if (!raw) continue;
+    try {
+      // Some sites HTML-escape inside JSON-LD; decode first.
+      blocks.push(JSON.parse(decodeEntities(raw)));
+    } catch {
+      // Fall back: strip trailing commas and try once more
+      try {
+        blocks.push(JSON.parse(decodeEntities(raw).replace(/,(\s*[}\]])/g, "$1")));
+      } catch {
+        // skip
+      }
+    }
+  }
+  return blocks;
+}
+
+function findRecipeNode(node: unknown): Record<string, unknown> | null {
+  if (!node) return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findRecipeNode(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof node === "object") {
+    const obj = node as Record<string, unknown>;
+    const t = obj["@type"];
+    const isRecipe = (typeof t === "string" && t.toLowerCase() === "recipe")
+      || (Array.isArray(t) && t.some((x) => typeof x === "string" && x.toLowerCase() === "recipe"));
+    if (isRecipe) return obj;
+    if (obj["@graph"]) {
+      const found = findRecipeNode(obj["@graph"]);
+      if (found) return found;
+    }
+    // Some sites wrap: { mainEntity: { @type: Recipe } }
+    if (obj["mainEntity"]) {
+      const found = findRecipeNode(obj["mainEntity"]);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function asString(v: unknown): string | null {
+  if (typeof v === "string") return v.trim() || null;
+  return null;
+}
+
+function parseYield(v: unknown): number | null {
+  if (typeof v === "number") return Math.max(1, Math.round(v));
+  if (Array.isArray(v)) {
+    for (const item of v) {
+      const n = parseYield(item);
+      if (n !== null) return n;
+    }
+    return null;
+  }
+  if (typeof v === "string") {
+    const m = v.match(/(\d+)/);
+    if (m) return Math.max(1, parseInt(m[1]!, 10));
+  }
+  return null;
+}
+
+function parseInstructions(v: unknown): string {
+  if (!v) return "";
+  if (typeof v === "string") return decodeEntities(v).trim();
+  if (Array.isArray(v)) {
+    const parts: string[] = [];
+    let stepNum = 1;
+    for (const item of v) {
+      if (typeof item === "string") {
+        parts.push(`${stepNum}. ${decodeEntities(item).trim()}`);
+        stepNum++;
+        continue;
+      }
+      if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const t = obj["@type"];
+        // HowToSection contains nested itemListElement
+        if (typeof t === "string" && t.toLowerCase() === "howtosection") {
+          const sectionName = asString(obj["name"]);
+          if (sectionName) parts.push(`\n${sectionName}\n`);
+          parts.push(parseInstructions(obj["itemListElement"]));
+          continue;
+        }
+        const text = asString(obj["text"]) ?? asString(obj["name"]);
+        if (text) {
+          parts.push(`${stepNum}. ${stripHtml(text).trim()}`);
+          stepNum++;
+        }
+      }
+    }
+    return parts.filter((p) => p.length > 0).join("\n\n");
+  }
+  return "";
+}
+
+function parseIngredientsList(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => (typeof x === "string" ? decodeEntities(x).replace(/\s+/g, " ").trim() : null))
+    .filter((x): x is string => !!x && x.length > 0);
+}
+
+function inferProtein(name: string | null, ingredients: string[]): string | null {
+  const haystack = [
+    name ?? "",
+    ingredients.join(" "),
+  ].join(" ").toLowerCase();
+  if (!haystack.trim()) return null;
+  for (const { protein, keywords } of PROTEIN_KEYWORDS) {
+    if (keywords.some((kw) => haystack.includes(kw))) return protein;
+  }
+  if (VEG_HINTS.some((kw) => haystack.includes(kw))) return "Vegetarian";
+  return null;
+}
+
+function findOgTitle(html: string): string | null {
+  const m = html.match(/<meta\s+(?:property|name)=["'](?:og:title|twitter:title)["']\s+content=["']([^"']+)["']/i)
+    ?? html.match(/<meta\s+content=["']([^"']+)["']\s+(?:property|name)=["'](?:og:title|twitter:title)["']/i);
+  if (m && m[1]) return decodeEntities(m[1]).trim();
+  const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  if (titleMatch && titleMatch[1]) return decodeEntities(titleMatch[1]).trim().split(/\s+[-–|]\s+/)[0]!.trim();
+  return null;
+}
+
+function findServesInText(text: string): number | null {
+  const m = text.match(/serves\s*[:\-]?\s*(\d{1,2})/i)
+    ?? text.match(/(\d{1,2})\s*servings?/i)
+    ?? text.match(/yields?\s*[:\-]?\s*(\d{1,2})/i);
+  if (m && m[1]) {
+    const n = parseInt(m[1]!, 10);
+    if (n >= 1 && n <= 20) return n;
+  }
+  return null;
+}
+
+export async function extractRecipeFromUrl(url: string): Promise<ExtractedRecipe> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
@@ -162,8 +323,37 @@ export async function extractRecipeFromUrl(url: string): Promise<ParsedRecipe> {
     });
     if (!res.ok) throw new Error(`Failed to fetch (${res.status})`);
     const html = await res.text();
+
+    // Try JSON-LD first.
+    let name: string | null = null;
+    let servings: number | null = null;
+    let ingredients: string[] = [];
+    let method = "";
+    for (const block of extractJsonLdBlocks(html)) {
+      const recipe = findRecipeNode(block);
+      if (!recipe) continue;
+      name = name ?? asString(recipe["name"]);
+      if (servings === null) servings = parseYield(recipe["recipeYield"]);
+      const ldIngredients = parseIngredientsList(recipe["recipeIngredient"]);
+      if (ldIngredients.length > ingredients.length) ingredients = ldIngredients;
+      const ldMethod = parseInstructions(recipe["recipeInstructions"]);
+      if (ldMethod && ldMethod.length > method.length) method = ldMethod;
+    }
+
+    // Fallbacks.
+    if (!name) name = findOgTitle(html);
+
     const text = stripHtml(html);
-    return parseText(text);
+    if (ingredients.length === 0 || !method) {
+      const heuristic = parseText(text);
+      if (ingredients.length === 0) ingredients = heuristic.ingredients;
+      if (!method) method = heuristic.method;
+    }
+    if (servings === null) servings = findServesInText(text);
+
+    const proteinGuess = inferProtein(name, ingredients);
+
+    return { name, proteinGuess, servings, ingredients, method };
   } finally {
     clearTimeout(timeout);
   }

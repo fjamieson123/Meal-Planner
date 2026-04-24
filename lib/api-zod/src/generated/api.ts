@@ -29,6 +29,8 @@ export const ListMealsResponseItem = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean(),
+  tags: zod.array(zod.string()),
   servings: zod.number().min(1).max(listMealsResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -50,6 +52,8 @@ export const CreateMealBody = zod.object({
   ingredients: zod.array(zod.string()).optional(),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean().optional(),
+  tags: zod.array(zod.string()).optional(),
   servings: zod.number().min(1).max(createMealBodyServingsMax),
 });
 
@@ -69,6 +73,8 @@ export const GetMealResponse = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean(),
+  tags: zod.array(zod.string()),
   servings: zod.number().min(1).max(getMealResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -89,6 +95,8 @@ export const UpdateMealBody = zod.object({
   ingredients: zod.array(zod.string()).optional(),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean().optional(),
+  tags: zod.array(zod.string()).optional(),
   servings: zod.number().min(1).max(updateMealBodyServingsMax),
 });
 
@@ -104,6 +112,8 @@ export const UpdateMealResponse = zod.object({
   ingredients: zod.array(zod.string()),
   mealType: zod.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean(),
+  tags: zod.array(zod.string()),
   servings: zod.number().min(1).max(updateMealResponseServingsMax),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -134,6 +144,82 @@ export const GetMealStatsResponse = zod.object({
 });
 
 /**
+ * @summary All distinct tags across the user's meals
+ */
+export const ListMealTagsResponseItem = zod.string();
+export const ListMealTagsResponse = zod.array(ListMealTagsResponseItem);
+
+export const SetMealHiddenParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const SetMealHiddenBody = zod.object({
+  isHidden: zod.boolean(),
+});
+
+export const setMealHiddenResponseServingsMax = 20;
+
+export const SetMealHiddenResponse = zod.object({
+  id: zod.number(),
+  name: zod.string(),
+  proteinType: zod.string(),
+  notes: zod.string().nullish(),
+  recipeText: zod.string().nullish(),
+  recipeURL: zod.string().nullish(),
+  ingredients: zod.array(zod.string()),
+  mealType: zod.enum(["Lunch", "Dinner", "Both"]),
+  isLeftoverFriendly: zod.boolean(),
+  isHidden: zod.boolean(),
+  tags: zod.array(zod.string()),
+  servings: zod.number().min(1).max(setMealHiddenResponseServingsMax),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Create a share code for a meal
+ */
+export const CreateMealShareParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+/**
+ * @summary Preview a shared meal before accepting
+ */
+export const GetMealShareParams = zod.object({
+  code: zod.coerce.string(),
+});
+
+export const getMealShareResponseMealServingsMax = 20;
+
+export const GetMealShareResponse = zod.object({
+  meal: zod.object({
+    id: zod.number(),
+    name: zod.string(),
+    proteinType: zod.string(),
+    notes: zod.string().nullish(),
+    recipeText: zod.string().nullish(),
+    recipeURL: zod.string().nullish(),
+    ingredients: zod.array(zod.string()),
+    mealType: zod.enum(["Lunch", "Dinner", "Both"]),
+    isLeftoverFriendly: zod.boolean(),
+    isHidden: zod.boolean(),
+    tags: zod.array(zod.string()),
+    servings: zod.number().min(1).max(getMealShareResponseMealServingsMax),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+  alreadyOwned: zod.boolean(),
+});
+
+/**
+ * @summary Copy a shared meal into the current user's collection
+ */
+export const AcceptMealShareParams = zod.object({
+  code: zod.coerce.string(),
+});
+
+/**
  * @summary Generate a new meal plan and persist it as the current plan
  */
 export const generatePlanBodyLunchCountMin = 0;
@@ -154,6 +240,8 @@ export const GeneratePlanBody = zod.object({
     .min(generatePlanBodyDinnerCountMin)
     .max(generatePlanBodyDinnerCountMax),
   householdSize: zod.number().min(1).max(generatePlanBodyHouseholdSizeMax),
+  tags: zod.array(zod.string()).optional(),
+  includeHidden: zod.boolean().optional(),
 });
 
 export const generatePlanResponseEntriesItemMealServingsMax = 20;
@@ -173,6 +261,8 @@ export const GeneratePlanResponse = zod.object({
         ingredients: zod.array(zod.string()),
         mealType: zod.enum(["Lunch", "Dinner", "Both"]),
         isLeftoverFriendly: zod.boolean(),
+        isHidden: zod.boolean(),
+        tags: zod.array(zod.string()),
         servings: zod
           .number()
           .min(1)
@@ -211,6 +301,8 @@ export const GetCurrentPlanResponse = zod.union([
           ingredients: zod.array(zod.string()),
           mealType: zod.enum(["Lunch", "Dinner", "Both"]),
           isLeftoverFriendly: zod.boolean(),
+          isHidden: zod.boolean(),
+          tags: zod.array(zod.string()),
           servings: zod
             .number()
             .min(1)
@@ -259,13 +351,53 @@ export const SetShoppingItemResponse = zod.object({
 });
 
 /**
- * @summary Fetch a recipe URL and parse ingredients + method
+ * @summary Fetch a recipe URL and parse name, ingredients, method, etc
  */
 export const ExtractRecipeBody = zod.object({
   url: zod.string().url(),
 });
 
 export const ExtractRecipeResponse = zod.object({
+  name: zod.string().nullish(),
+  proteinGuess: zod.string().nullish(),
+  servings: zod.number().nullish(),
   ingredients: zod.array(zod.string()),
   method: zod.string(),
+});
+
+/**
+ * @summary Get the current user's settings
+ */
+export const getUserSettingsResponseDefaultMaxPerProteinMax = 14;
+
+export const GetUserSettingsResponse = zod.object({
+  proteinLimits: zod.record(zod.string(), zod.number()),
+  defaultMaxPerProtein: zod
+    .number()
+    .min(1)
+    .max(getUserSettingsResponseDefaultMaxPerProteinMax),
+});
+
+/**
+ * @summary Update the current user's settings
+ */
+export const updateUserSettingsBodyDefaultMaxPerProteinMax = 14;
+
+export const UpdateUserSettingsBody = zod.object({
+  proteinLimits: zod.record(zod.string(), zod.number()).optional(),
+  defaultMaxPerProtein: zod
+    .number()
+    .min(1)
+    .max(updateUserSettingsBodyDefaultMaxPerProteinMax)
+    .optional(),
+});
+
+export const updateUserSettingsResponseDefaultMaxPerProteinMax = 14;
+
+export const UpdateUserSettingsResponse = zod.object({
+  proteinLimits: zod.record(zod.string(), zod.number()),
+  defaultMaxPerProtein: zod
+    .number()
+    .min(1)
+    .max(updateUserSettingsResponseDefaultMaxPerProteinMax),
 });

@@ -7,6 +7,12 @@
  */
 
 export interface ExtractedRecipe {
+  /** @nullable */
+  name?: string | null;
+  /** @nullable */
+  proteinGuess?: string | null;
+  /** @nullable */
+  servings?: number | null;
   ingredients: string[];
   method: string;
 }

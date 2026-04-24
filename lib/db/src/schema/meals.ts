@@ -1,4 +1,4 @@
-import { pgTable, serial, text, boolean, timestamp, integer, primaryKey, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, boolean, timestamp, integer, primaryKey, jsonb } from "drizzle-orm/pg-core";
 
 export const mealsTable = pgTable("meals", {
   id: serial("id").primaryKey(),
@@ -11,6 +11,8 @@ export const mealsTable = pgTable("meals", {
   ingredients: text("ingredients").array().notNull().default([]),
   mealType: text("meal_type").notNull().default("Dinner"),
   isLeftoverFriendly: boolean("is_leftover_friendly").notNull().default(false),
+  isHidden: boolean("is_hidden").notNull().default(false),
+  tags: text("tags").array().notNull().default([]),
   servings: integer("servings").notNull().default(2),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -66,3 +68,34 @@ export const shoppingChecksTable = pgTable(
 );
 
 export type ShoppingCheck = typeof shoppingChecksTable.$inferSelect;
+
+export const userSettingsTable = pgTable("user_settings", {
+  userId: text("user_id").primaryKey(),
+  proteinLimits: jsonb("protein_limits")
+    .$type<Record<string, number>>()
+    .notNull()
+    .default({}),
+  defaultMaxPerProtein: integer("default_max_per_protein").notNull().default(3),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+export type UserSettings = typeof userSettingsTable.$inferSelect;
+
+export const mealSharesTable = pgTable("meal_shares", {
+  code: text("code").primaryKey(),
+  mealId: integer("meal_id")
+    .notNull()
+    .references(() => mealsTable.id, { onDelete: "cascade" }),
+  fromUserId: text("from_user_id").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export type MealShare = typeof mealSharesTable.$inferSelect;

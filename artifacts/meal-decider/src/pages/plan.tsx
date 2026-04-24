@@ -4,13 +4,23 @@ import {
   useGeneratePlan,
   useGetCurrentPlan,
   useClearCurrentPlan,
+  useListMealTags,
   getGetCurrentPlanQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, CalendarDays, Share2, ShoppingBag, Info, Trash2 } from "lucide-react";
+import {
+  Loader2,
+  CalendarDays,
+  Share2,
+  ShoppingBag,
+  Info,
+  Trash2,
+  Tag,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -21,13 +31,15 @@ export default function PlanPage() {
   const [dinnerCount, setDinnerCount] = useState(5);
   const [lunchCount, setLunchCount] = useState(5);
   const [householdSize, setHouseholdSize] = useState(2);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [includeHidden, setIncludeHidden] = useState(false);
 
   const { data: currentPlan, isLoading: planLoading } = useGetCurrentPlan();
+  const { data: availableTags } = useListMealTags();
   const generatePlanMutation = useGeneratePlan();
   const clearPlanMutation = useClearCurrentPlan();
 
   useEffect(() => {
-    // If we have a plan, sync the counters with it, just for nice UX
     if (currentPlan) {
       const dinners = currentPlan.entries.filter(e => e.plannedType === "Dinner").length;
       const lunches = currentPlan.entries.filter(e => e.plannedType === "Lunch").length;
@@ -36,6 +48,10 @@ export default function PlanPage() {
     }
   }, [currentPlan]);
 
+  const toggleTag = (t: string) => {
+    setSelectedTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
+  };
+
   const handleGenerate = () => {
     if (dinnerCount === 0 && lunchCount === 0) {
       toast.error("Please select at least 1 meal to plan");
@@ -43,7 +59,15 @@ export default function PlanPage() {
     }
 
     generatePlanMutation.mutate(
-      { data: { dinnerCount, lunchCount, householdSize } },
+      {
+        data: {
+          dinnerCount,
+          lunchCount,
+          householdSize,
+          tags: selectedTags.length > 0 ? selectedTags : undefined,
+          includeHidden,
+        },
+      },
       {
         onSuccess: () => {
           toast.success("Plan generated!");
@@ -67,9 +91,9 @@ export default function PlanPage() {
 
   const handleShare = async () => {
     if (!currentPlan) return;
-    
-    let text = "🍽️ Meal Plan\n\n";
-    
+
+    let text = "Meal Plan\n\n";
+
     const dinners = currentPlan.entries.filter(e => e.plannedType === "Dinner");
     if (dinners.length > 0) {
       text += "DINNERS:\n";
@@ -99,9 +123,9 @@ export default function PlanPage() {
     <div className="flex items-center justify-between p-4 border rounded-xl bg-card shadow-sm">
       <span className="font-medium text-lg font-serif">{label}</span>
       <div className="flex items-center gap-4">
-        <Button 
-          variant="outline" 
-          size="icon" 
+        <Button
+          variant="outline"
+          size="icon"
           className="h-10 w-10 rounded-full bg-background"
           onClick={() => onChange(Math.max(min, value - 1))}
           disabled={value <= min}
@@ -109,9 +133,9 @@ export default function PlanPage() {
           -
         </Button>
         <span className="text-xl font-bold w-6 text-center">{value}</span>
-        <Button 
-          variant="outline" 
-          size="icon" 
+        <Button
+          variant="outline"
+          size="icon"
           className="h-10 w-10 rounded-full bg-background text-primary border-primary/20 hover:bg-primary/10 hover:text-primary"
           onClick={() => onChange(Math.min(max, value + 1))}
           disabled={value >= max}
@@ -137,6 +161,61 @@ export default function PlanPage() {
           <p className="text-xs text-muted-foreground px-2">
             Lunches are filled first from leftovers when a dinner serves more people than your household.
           </p>
+
+          {(availableTags?.length ?? 0) > 0 && (
+            <div className="space-y-3 p-4 border rounded-xl bg-card shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Tag className="h-4 w-4 text-primary" />
+                  <span className="font-medium font-serif">Pick from groups</span>
+                </div>
+                {selectedTags.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs text-muted-foreground"
+                    onClick={() => setSelectedTags([])}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {availableTags!.map((t) => {
+                  const active = selectedTags.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => toggleTag(t)}
+                      className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                        active
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-muted-foreground border-input hover:border-primary/30"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {selectedTags.length === 0
+                  ? "Using all of your meals."
+                  : `Only meals with: ${selectedTags.join(", ")}`}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-row items-center justify-between rounded-xl border p-4 shadow-sm bg-card">
+            <div className="space-y-0.5">
+              <span className="font-medium">Include hidden meals</span>
+              <p className="text-xs text-muted-foreground">
+                Off by default. Turn on to override the hide flag for this plan.
+              </p>
+            </div>
+            <Switch checked={includeHidden} onCheckedChange={setIncludeHidden} />
+          </div>
 
           <Button
             className="w-full py-6 text-lg rounded-xl shadow-md mt-4"
@@ -220,7 +299,7 @@ export default function PlanPage() {
                 <ShoppingBag className="mr-2 h-4 w-4" /> Shop List
               </Button>
             </div>
-            
+
             <div className="flex justify-center">
               <Button variant="ghost" onClick={handleClear} className="text-muted-foreground hover:text-destructive text-sm mt-4">
                 <Trash2 className="mr-2 h-3 w-3" /> Start Over

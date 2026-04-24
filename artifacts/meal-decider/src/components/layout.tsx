@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { Utensils, CalendarDays, ShoppingBag, LogOut } from "lucide-react";
+import { Utensils, CalendarDays, ShoppingBag, Settings, LogOut } from "lucide-react";
 import { useClerk, useUser } from "@clerk/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       label: "Shopping",
       icon: ShoppingBag,
       isActive: location === "/shopping",
+    },
+    {
+      href: "/settings",
+      label: "Settings",
+      icon: Settings,
+      isActive: location === "/settings",
     },
   ];
 
@@ -83,7 +89,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </main>
 
       <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/80 backdrop-blur-xl border-t pb-safe">
-        <div className="flex items-center justify-around h-16 px-4">
+        <div className="flex items-center justify-around h-16 px-2">
           {navItems.map((item) => (
             <Link key={item.href} href={item.href} className="flex-1">
               <div

@@ -21,6 +21,8 @@ export interface MealInput {
   ingredients?: string[];
   mealType: MealType;
   isLeftoverFriendly: boolean;
+  isHidden?: boolean;
+  tags?: string[];
   /**
    * @minimum 1
    * @maximum 20

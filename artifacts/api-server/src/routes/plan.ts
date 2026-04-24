@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { and, eq, asc, desc } from "drizzle-orm";
-import { db, mealsTable, plansTable, planEntriesTable } from "@workspace/db";
+import { db, mealsTable, plansTable, planEntriesTable, userSettingsTable } from "@workspace/db";
 import { GeneratePlanBody, GeneratePlanResponse, GetCurrentPlanResponse } from "@workspace/api-zod";
 import { generatePlan } from "../lib/planGenerator";
 import { requireAuth } from "../middlewares/requireAuth";
@@ -20,6 +20,8 @@ function serializeMeal(meal: typeof mealsTable.$inferSelect) {
     ingredients: meal.ingredients ?? [],
     mealType: meal.mealType as "Lunch" | "Dinner" | "Both",
     isLeftoverFriendly: meal.isLeftoverFriendly,
+    isHidden: meal.isHidden,
+    tags: meal.tags ?? [],
     servings: meal.servings,
     createdAt: meal.createdAt.toISOString(),
     updatedAt: meal.updatedAt.toISOString(),
@@ -68,11 +70,28 @@ router.post("/plan/generate", async (req, res): Promise<void> => {
   }
 
   const meals = await db.select().from(mealsTable).where(eq(mealsTable.userId, req.userId!));
+
+  const [settings] = await db
+    .select()
+    .from(userSettingsTable)
+    .where(eq(userSettingsTable.userId, req.userId!));
+
+  const includeHidden = parsed.data.includeHidden ?? false;
+  const tagFilter = (parsed.data.tags ?? []).map((t) => t.trim()).filter(Boolean);
+
+  let pool = meals;
+  if (!includeHidden) pool = pool.filter((m) => !m.isHidden);
+  if (tagFilter.length > 0) {
+    pool = pool.filter((m) => (m.tags ?? []).some((t) => tagFilter.includes(t)));
+  }
+
   const result = generatePlan({
-    pool: meals,
+    pool,
     lunchCount: parsed.data.lunchCount,
     dinnerCount: parsed.data.dinnerCount,
     householdSize: parsed.data.householdSize,
+    proteinLimits: settings?.proteinLimits ?? {},
+    defaultMaxPerProtein: settings?.defaultMaxPerProtein ?? 3,
   });
 
   // Replace current plan for this user

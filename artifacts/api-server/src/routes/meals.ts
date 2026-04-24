@@ -11,6 +11,10 @@ import {
   GetMealResponse,
   UpdateMealResponse,
   GetMealStatsResponse,
+  ListMealTagsResponse,
+  SetMealHiddenParams,
+  SetMealHiddenBody,
+  SetMealHiddenResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 
@@ -29,10 +33,24 @@ function serialize(meal: typeof mealsTable.$inferSelect) {
     ingredients: meal.ingredients ?? [],
     mealType: meal.mealType as "Lunch" | "Dinner" | "Both",
     isLeftoverFriendly: meal.isLeftoverFriendly,
+    isHidden: meal.isHidden,
+    tags: meal.tags ?? [],
     servings: meal.servings,
     createdAt: meal.createdAt.toISOString(),
     updatedAt: meal.updatedAt.toISOString(),
   };
+}
+
+function cleanTags(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out = new Set<string>();
+  for (const t of input) {
+    if (typeof t !== "string") continue;
+    const trimmed = t.trim();
+    if (trimmed.length === 0 || trimmed.length > 40) continue;
+    out.add(trimmed);
+  }
+  return Array.from(out);
 }
 
 router.get("/meals", async (req, res): Promise<void> => {
@@ -68,6 +86,18 @@ router.get("/meals/stats", async (req, res): Promise<void> => {
   res.json(GetMealStatsResponse.parse(stats));
 });
 
+router.get("/meals/tags", async (req, res): Promise<void> => {
+  const meals = await db
+    .select({ tags: mealsTable.tags })
+    .from(mealsTable)
+    .where(eq(mealsTable.userId, req.userId!));
+  const set = new Set<string>();
+  for (const m of meals) {
+    for (const t of m.tags ?? []) set.add(t);
+  }
+  res.json(ListMealTagsResponse.parse(Array.from(set).sort((a, b) => a.localeCompare(b))));
+});
+
 router.post("/meals", async (req, res): Promise<void> => {
   const parsed = CreateMealBody.safeParse(req.body);
   if (!parsed.success) {
@@ -86,6 +116,8 @@ router.post("/meals", async (req, res): Promise<void> => {
       ingredients: parsed.data.ingredients ?? [],
       mealType: parsed.data.mealType,
       isLeftoverFriendly: parsed.data.isLeftoverFriendly,
+      isHidden: parsed.data.isHidden ?? false,
+      tags: cleanTags(parsed.data.tags),
       servings: parsed.data.servings,
     })
     .returning();
@@ -131,6 +163,8 @@ router.patch("/meals/:id", async (req, res): Promise<void> => {
       ingredients: parsed.data.ingredients ?? [],
       mealType: parsed.data.mealType,
       isLeftoverFriendly: parsed.data.isLeftoverFriendly,
+      isHidden: parsed.data.isHidden ?? false,
+      tags: cleanTags(parsed.data.tags),
       servings: parsed.data.servings,
     })
     .where(and(eq(mealsTable.id, params.data.id), eq(mealsTable.userId, req.userId!)))
@@ -140,6 +174,29 @@ router.patch("/meals/:id", async (req, res): Promise<void> => {
     return;
   }
   res.json(UpdateMealResponse.parse(serialize(meal)));
+});
+
+router.patch("/meals/:id/hidden", async (req, res): Promise<void> => {
+  const params = SetMealHiddenParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const body = SetMealHiddenBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message });
+    return;
+  }
+  const [meal] = await db
+    .update(mealsTable)
+    .set({ isHidden: body.data.isHidden })
+    .where(and(eq(mealsTable.id, params.data.id), eq(mealsTable.userId, req.userId!)))
+    .returning();
+  if (!meal) {
+    res.status(404).json({ error: "Meal not found" });
+    return;
+  }
+  res.json(SetMealHiddenResponse.parse(serialize(meal)));
 });
 
 router.delete("/meals/:id", async (req, res): Promise<void> => {

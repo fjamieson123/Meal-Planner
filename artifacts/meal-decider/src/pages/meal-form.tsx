@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type KeyboardEvent } from "react";
 import { useLocation, useParams } from "wouter";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm, useFieldArray, useController } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -11,6 +11,7 @@ import {
   getListMealsQueryKey,
   getGetMealQueryKey,
   getGetMealStatsQueryKey,
+  getListMealTagsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -22,12 +23,15 @@ import {
   Wand2,
   Link as LinkIcon,
   AlignLeft,
+  EyeOff,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import {
   Form,
   FormControl,
@@ -46,7 +50,6 @@ import {
 } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "sonner";
-import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const mealSchema = z.object({
@@ -54,6 +57,8 @@ const mealSchema = z.object({
   proteinType: z.string().min(1, "Protein type is required"),
   mealType: z.enum(["Lunch", "Dinner", "Both"]),
   isLeftoverFriendly: z.boolean(),
+  isHidden: z.boolean(),
+  tags: z.array(z.string()),
   servings: z.coerce.number().int().min(1, "Must serve at least 1").max(20, "Max 20"),
   ingredients: z.array(z.object({ value: z.string().min(1, "Ingredient cannot be empty") })).min(1, "At least one ingredient is required"),
   notes: z.string().nullable().optional(),
@@ -66,6 +71,82 @@ type MealFormValues = z.infer<typeof mealSchema>;
 const PROTEIN_PRESETS = [
   "Chicken", "Beef", "Pork", "Fish", "Shrimp", "Eggs", "Tofu", "Vegetarian", "Other"
 ];
+
+function TagsField({ control }: { control: any }) {
+  const { field } = useController({ name: "tags", control });
+  const tags = (field.value as string[]) ?? [];
+  const [draft, setDraft] = useState("");
+
+  const commit = (raw: string) => {
+    const v = raw.trim().replace(/^#+/, "");
+    if (!v) return;
+    if (v.length > 40) {
+      toast.error("Tag is too long (max 40 chars)");
+      return;
+    }
+    if (tags.includes(v)) return;
+    field.onChange([...tags, v]);
+  };
+
+  const handleKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === "," || e.key === "Tab") {
+      if (draft.trim()) {
+        e.preventDefault();
+        commit(draft);
+        setDraft("");
+      }
+    } else if (e.key === "Backspace" && draft === "" && tags.length > 0) {
+      e.preventDefault();
+      field.onChange(tags.slice(0, -1));
+    }
+  };
+
+  const remove = (t: string) => {
+    field.onChange(tags.filter((x) => x !== t));
+  };
+
+  return (
+    <div className="space-y-2">
+      <Label className="text-base">Groups (tags)</Label>
+      <div className="rounded-md border bg-background px-2 py-1.5 flex flex-wrap gap-1.5 items-center min-h-[42px]">
+        {tags.map((t) => (
+          <Badge
+            key={t}
+            variant="outline"
+            className="bg-primary/5 border-primary/20 text-primary text-xs gap-1 px-2 py-0.5"
+          >
+            {t}
+            <button
+              type="button"
+              className="text-primary/70 hover:text-primary"
+              onClick={() => remove(t)}
+              aria-label={`Remove ${t}`}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </Badge>
+        ))}
+        <input
+          type="text"
+          className="flex-1 min-w-[120px] bg-transparent outline-none text-sm py-1 px-1"
+          placeholder={tags.length === 0 ? "e.g. gluten-free, winter, salads" : "Add tag…"}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={handleKey}
+          onBlur={() => {
+            if (draft.trim()) {
+              commit(draft);
+              setDraft("");
+            }
+          }}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Press Enter or comma to add. Used on the Plan page to filter which recipes get used.
+      </p>
+    </div>
+  );
+}
 
 export default function MealFormPage() {
   const [, setLocation] = useLocation();
@@ -90,6 +171,8 @@ export default function MealFormPage() {
       proteinType: "Chicken",
       mealType: "Dinner",
       isLeftoverFriendly: false,
+      isHidden: false,
+      tags: [],
       servings: 2,
       ingredients: [{ value: "" }],
       notes: "",
@@ -113,6 +196,8 @@ export default function MealFormPage() {
         proteinType: existingMeal.proteinType,
         mealType: existingMeal.mealType as any,
         isLeftoverFriendly: existingMeal.isLeftoverFriendly,
+        isHidden: existingMeal.isHidden ?? false,
+        tags: existingMeal.tags ?? [],
         servings: existingMeal.servings ?? 2,
         ingredients: existingMeal.ingredients.map(i => ({ value: i })),
         notes: existingMeal.notes || "",
@@ -145,6 +230,7 @@ export default function MealFormPage() {
             queryClient.invalidateQueries({ queryKey: getListMealsQueryKey() });
             queryClient.invalidateQueries({ queryKey: getGetMealQueryKey(id) });
             queryClient.invalidateQueries({ queryKey: getGetMealStatsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getListMealTagsQueryKey() });
             setLocation("/");
           },
           onError: () => toast.error("Failed to update meal"),
@@ -158,6 +244,7 @@ export default function MealFormPage() {
             toast.success("Meal created successfully");
             queryClient.invalidateQueries({ queryKey: getListMealsQueryKey() });
             queryClient.invalidateQueries({ queryKey: getGetMealStatsQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getListMealTagsQueryKey() });
             setLocation("/");
           },
           onError: () => toast.error("Failed to create meal"),
@@ -172,10 +259,33 @@ export default function MealFormPage() {
       toast.error("Please enter a URL first");
       return;
     }
-    
+
     toast.promise(extractRecipeMutation.mutateAsync({ data: { url } }), {
       loading: "Extracting recipe...",
       success: (data) => {
+        const filledParts: string[] = [];
+
+        if (data.name) {
+          form.setValue("name", data.name, { shouldDirty: true });
+          filledParts.push("name");
+        }
+
+        if (data.proteinGuess) {
+          if (PROTEIN_PRESETS.includes(data.proteinGuess)) {
+            form.setValue("proteinType", data.proteinGuess, { shouldDirty: true });
+            setCustomProtein(false);
+          } else {
+            form.setValue("proteinType", data.proteinGuess, { shouldDirty: true });
+            setCustomProtein(true);
+          }
+          filledParts.push("protein");
+        }
+
+        if (typeof data.servings === "number" && data.servings > 0) {
+          form.setValue("servings", Math.min(20, data.servings), { shouldDirty: true });
+          filledParts.push("serves");
+        }
+
         if (data.ingredients?.length) {
           const currentIngredients = form.getValues("ingredients");
           const lastEmpty = currentIngredients.length === 1 && currentIngredients[0]?.value === "";
@@ -185,14 +295,17 @@ export default function MealFormPage() {
           } else {
             data.ingredients.forEach((i: string) => append({ value: i }));
           }
+          filledParts.push("ingredients");
         }
-        
+
         if (data.method) {
           form.setValue("recipeText", data.method);
           setRecipeMode("text");
+          filledParts.push("method");
         }
-        
-        return "Recipe extracted successfully!";
+
+        if (filledParts.length === 0) return "Recipe page found but nothing usable extracted.";
+        return `Extracted: ${filledParts.join(", ")}`;
       },
       error: "Failed to extract recipe. The site might block scrapers.",
     });
@@ -253,14 +366,17 @@ export default function MealFormPage() {
                           }}>Preset</Button>
                         </div>
                       ) : (
-                        <Select onValueChange={(val) => {
-                          if (val === "Other") {
-                            setCustomProtein(true);
-                            field.onChange("");
-                          } else {
-                            field.onChange(val);
-                          }
-                        }} defaultValue={field.value}>
+                        <Select
+                          value={PROTEIN_PRESETS.includes(field.value) ? field.value : "Other"}
+                          onValueChange={(val) => {
+                            if (val === "Other") {
+                              setCustomProtein(true);
+                              field.onChange("");
+                            } else {
+                              field.onChange(val);
+                            }
+                          }}
+                        >
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select protein" />
@@ -375,13 +491,39 @@ export default function MealFormPage() {
                   </FormItem>
                 )}
               />
+
+              <FormField
+                control={form.control}
+                name="isHidden"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-center justify-between rounded-xl border p-4 shadow-sm bg-background">
+                    <div className="space-y-0.5">
+                      <FormLabel className="text-base flex items-center gap-2">
+                        <EyeOff className="h-4 w-4 text-muted-foreground" />
+                        Hide from planner
+                      </FormLabel>
+                      <FormDescription>
+                        Keep it saved but skip it when generating meal plans.
+                      </FormDescription>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <TagsField control={form.control} />
             </div>
 
             <div className="space-y-4 bg-card p-5 rounded-2xl border shadow-sm">
               <div className="flex items-center justify-between">
                 <Label className="text-base">Ingredients</Label>
               </div>
-              
+
               <div className="space-y-2">
                 {fields.map((field, index) => (
                   <FormField
@@ -411,7 +553,7 @@ export default function MealFormPage() {
                   />
                 ))}
               </div>
-              
+
               <Button
                 type="button"
                 variant="outline"
@@ -425,14 +567,14 @@ export default function MealFormPage() {
 
             <div className="space-y-4 bg-card p-5 rounded-2xl border shadow-sm">
               <Label className="text-base">Recipe & Notes</Label>
-              
+
               <Tabs value={recipeMode} onValueChange={(v: any) => setRecipeMode(v)} className="w-full">
                 <TabsList className="grid w-full grid-cols-3">
                   <TabsTrigger value="skip">None</TabsTrigger>
                   <TabsTrigger value="url"><LinkIcon className="h-4 w-4 mr-2"/> URL</TabsTrigger>
                   <TabsTrigger value="text"><AlignLeft className="h-4 w-4 mr-2"/> Text</TabsTrigger>
                 </TabsList>
-                
+
                 <TabsContent value="url" className="space-y-4 mt-4">
                   <FormField
                     control={form.control}
@@ -443,8 +585,8 @@ export default function MealFormPage() {
                           <FormControl>
                             <Input placeholder="https://..." {...field} value={field.value || ""} />
                           </FormControl>
-                          <Button 
-                            type="button" 
+                          <Button
+                            type="button"
                             onClick={handleExtractRecipe}
                             disabled={!field.value || extractRecipeMutation.isPending}
                             className="shrink-0"
@@ -453,14 +595,15 @@ export default function MealFormPage() {
                           </Button>
                         </div>
                         <FormDescription>
-                          Paste a URL and click the wand to automatically extract ingredients and instructions.
+                          Paste a URL and tap the wand. We'll fill in the name, protein, serves,
+                          ingredients and method when the page is readable.
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
                 </TabsContent>
-                
+
                 <TabsContent value="text" className="mt-4">
                   <FormField
                     control={form.control}
@@ -468,11 +611,11 @@ export default function MealFormPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormControl>
-                          <Textarea 
-                            placeholder="Step 1..." 
-                            className="min-h-[150px]" 
-                            {...field} 
-                            value={field.value || ""} 
+                          <Textarea
+                            placeholder="Step 1..."
+                            className="min-h-[150px]"
+                            {...field}
+                            value={field.value || ""}
                           />
                         </FormControl>
                         <FormMessage />
@@ -490,10 +633,10 @@ export default function MealFormPage() {
                     <FormItem>
                       <FormLabel>Personal Notes</FormLabel>
                       <FormControl>
-                        <Textarea 
-                          placeholder="e.g. Needs extra salt, cook for 5 mins less..." 
-                          className="resize-none" 
-                          {...field} 
+                        <Textarea
+                          placeholder="e.g. Needs extra salt, cook for 5 mins less..."
+                          className="resize-none"
+                          {...field}
                           value={field.value || ""}
                         />
                       </FormControl>

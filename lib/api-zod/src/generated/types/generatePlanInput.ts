@@ -22,4 +22,6 @@ export interface GeneratePlanInput {
    * @maximum 12
    */
   householdSize: number;
+  tags?: string[];
+  includeHidden?: boolean;
 }

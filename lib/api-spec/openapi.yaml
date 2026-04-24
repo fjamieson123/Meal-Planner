@@ -18,6 +18,10 @@ tags:
     description: Shopping list state
   - name: recipe
     description: Recipe extraction
+  - name: settings
+    description: Per-user settings
+  - name: shares
+    description: Recipe sharing between users
 paths:
   /healthz:
     get:
@@ -133,6 +137,109 @@ paths:
               schema:
                 $ref: "#/components/schemas/MealStats"
 
+  /meals/tags:
+    get:
+      operationId: listMealTags
+      tags: [meals]
+      summary: All distinct tags across the user's meals
+      responses:
+        "200":
+          description: Tag list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
+  /meals/{id}/hidden:
+    patch:
+      operationId: setMealHidden
+      tags: [meals]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isHidden: { type: boolean }
+              required: [isHidden]
+      responses:
+        "200":
+          description: Updated meal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meal"
+
+  /meals/{id}/share:
+    post:
+      operationId: createMealShare
+      tags: [shares]
+      summary: Create a share code for a meal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Share created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealShareInfo"
+
+  /shares/{code}:
+    get:
+      operationId: getMealShare
+      tags: [shares]
+      summary: Preview a shared meal before accepting
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Share preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MealSharePreview"
+        "404":
+          description: Not found
+
+  /shares/{code}/accept:
+    post:
+      operationId: acceptMealShare
+      tags: [shares]
+      summary: Copy a shared meal into the current user's collection
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Copied meal in current user's collection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meal"
+        "404":
+          description: Share not found
+
   /plan/generate:
     post:
       operationId: generatePlan
@@ -207,7 +314,7 @@ paths:
     post:
       operationId: extractRecipe
       tags: [recipe]
-      summary: Fetch a recipe URL and parse ingredients + method
+      summary: Fetch a recipe URL and parse name, ingredients, method, etc
       requestBody:
         required: true
         content:
@@ -223,6 +330,36 @@ paths:
                 $ref: "#/components/schemas/ExtractedRecipe"
         "400":
           description: Bad URL or fetch failed
+
+  /settings:
+    get:
+      operationId: getUserSettings
+      tags: [settings]
+      summary: Get the current user's settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSettings"
+    patch:
+      operationId: updateUserSettings
+      tags: [settings]
+      summary: Update the current user's settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserSettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSettings"
 
 components:
   schemas:
@@ -258,6 +395,10 @@ components:
         mealType:
           $ref: "#/components/schemas/MealType"
         isLeftoverFriendly: { type: boolean }
+        isHidden: { type: boolean }
+        tags:
+          type: array
+          items: { type: string }
         servings:
           type: integer
           minimum: 1
@@ -271,6 +412,8 @@ components:
         - ingredients
         - mealType
         - isLeftoverFriendly
+        - isHidden
+        - tags
         - servings
         - createdAt
         - updatedAt
@@ -292,6 +435,10 @@ components:
         mealType:
           $ref: "#/components/schemas/MealType"
         isLeftoverFriendly: { type: boolean }
+        isHidden: { type: boolean }
+        tags:
+          type: array
+          items: { type: string }
         servings:
           type: integer
           minimum: 1
@@ -337,6 +484,10 @@ components:
           type: integer
           minimum: 1
           maximum: 12
+        tags:
+          type: array
+          items: { type: string }
+        includeHidden: { type: boolean }
       required: [lunchCount, dinnerCount, householdSize]
 
     PlanEntry:
@@ -398,8 +549,54 @@ components:
     ExtractedRecipe:
       type: object
       properties:
+        name:
+          type: ["string", "null"]
+        proteinGuess:
+          type: ["string", "null"]
+        servings:
+          type: ["integer", "null"]
         ingredients:
           type: array
           items: { type: string }
         method: { type: string }
       required: [ingredients, method]
+
+    UserSettings:
+      type: object
+      properties:
+        proteinLimits:
+          type: object
+          additionalProperties:
+            type: integer
+        defaultMaxPerProtein:
+          type: integer
+          minimum: 1
+          maximum: 14
+      required: [proteinLimits, defaultMaxPerProtein]
+
+    UserSettingsInput:
+      type: object
+      properties:
+        proteinLimits:
+          type: object
+          additionalProperties:
+            type: integer
+        defaultMaxPerProtein:
+          type: integer
+          minimum: 1
+          maximum: 14
+
+    MealShareInfo:
+      type: object
+      properties:
+        code: { type: string }
+        url: { type: string }
+      required: [code, url]
+
+    MealSharePreview:
+      type: object
+      properties:
+        meal:
+          $ref: "#/components/schemas/Meal"
+        alreadyOwned: { type: boolean }
+      required: [meal, alreadyOwned]

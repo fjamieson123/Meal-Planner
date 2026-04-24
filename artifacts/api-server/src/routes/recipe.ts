@@ -12,7 +12,15 @@ router.post("/recipe/extract", async (req, res): Promise<void> => {
   }
   try {
     const result = await extractRecipeFromUrl(parsed.data.url);
-    res.json(ExtractRecipeResponse.parse(result));
+    res.json(
+      ExtractRecipeResponse.parse({
+        name: result.name,
+        proteinGuess: result.proteinGuess,
+        servings: result.servings,
+        ingredients: result.ingredients,
+        method: result.method,
+      }),
+    );
   } catch (err) {
     req.log.warn({ err }, "Failed to extract recipe");
     res.status(400).json({
