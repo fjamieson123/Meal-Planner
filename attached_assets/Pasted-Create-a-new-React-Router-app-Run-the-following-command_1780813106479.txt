@@ -1,0 +1,235 @@
+Create a new React Router app
+Run the following commands to create a new React Router app:
+npm
+pnpm
+yarn
+bun
+terminal
+npm create react-router@latest clerk-react-router
+cd clerk-react-router
+npm install
+2
+Install @clerk/react-router
+The Clerk React Router SDK gives you access to prebuilt components, hooks, and helpers to make user authentication easier.
+
+Run the following command to install the SDK:
+
+npm
+pnpm
+yarn
+bun
+terminal
+npm install @clerk/react-router
+3
+Set your Clerk API keys
+Add the following keys to your .env file. These keys can always be retrieved from the API keys page.
+
+.env
+VITE_CLERK_PUBLISHABLE_KEY=pk_test_ZmFpdGhmdWwtamFndWFyLTczLmNsZXJrLmFjY291bnRzLmRldiQ
+CLERK_SECRET_KEY=sk_test_ropHSycaA7elF7JGE8nnk87Ps3jTojBFVfctpgetHF
+4
+Add clerkMiddleware() and rootAuthLoader() to your app
+Update your react-router.config.ts and root.tsx files to add clerkMiddleware() and rootAuthLoader() to your application.
+
+clerkMiddleware() grants you access to user authentication state throughout your app. It also allows you to protect specific routes from unauthenticated users.
+
+By default, clerkMiddleware() leaves all routes public. To protect specific routes, see the clerkMiddleware() reference.
+
+react-router.config.ts
+import type { Config } from '@react-router/dev/config'
+
+export default {
+  // ...
+  future: {
+    v8_middleware: true,
+  },
+} satisfies Config
+Then, add the following code to your root.tsx file to configure the clerkMiddleware() and rootAuthLoader() functions.
+
+app/root.tsx
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
+import type { Route } from './+types/root'
+import stylesheet from './app.css?url'
+import { clerkMiddleware, rootAuthLoader } from '@clerk/react-router/server'
+
+export const middleware: Route.MiddlewareFunction[] = [clerkMiddleware()]
+
+export const loader = (args: Route.LoaderArgs) => rootAuthLoader(args)
+
+export const links: Route.LinksFunction = () => [
+  { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+  {
+    rel: 'preconnect',
+    href: 'https://fonts.gstatic.com',
+    crossOrigin: 'anonymous',
+  },
+  {
+    rel: 'stylesheet',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap',
+  },
+  { rel: 'stylesheet', href: stylesheet },
+]
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <Meta />
+        <Links />
+      </head>
+      <body>
+        {children}
+        <ScrollRestoration />
+        <Scripts />
+      </body>
+    </html>
+  )
+}
+
+export default function App() {
+  return <Outlet />
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  let message = 'Oops!'
+  let details = 'An unexpected error occurred.'
+  let stack: string | undefined
+
+  if (isRouteErrorResponse(error)) {
+    message = error.status === 404 ? '404' : 'Error'
+    details = error.status === 404 ? 'The requested page could not be found.' : error.statusText || details
+  } else if (import.meta.env.DEV && error && error instanceof Error) {
+    details = error.message
+    stack = error.stack
+  }
+
+  return (
+    <main className="pt-16 p-4 container mx-auto">
+      <h1>{message}</h1>
+      <p>{details}</p>
+      {stack && (
+        <pre className="w-full p-4 overflow-x-auto">
+          <code>{stack}</code>
+        </pre>
+      )}
+    </main>
+  )
+}
+Expand code
+5
+Add ClerkProvider and Clerk components to your app
+
+The ClerkProvider component provides session and user context to Clerk's hooks and components. It's recommended to wrap your entire app at the entry point with ClerkProvider to make authentication globally accessible. See the reference docs for other configuration options.
+
+Copy and paste the following code into your root.tsx file. This:
+
+Adds the <ClerkProvider> to your app, providing Clerk's authentication context to your app. Pass loaderData to the provider so it can access the authentication data loaded by rootAuthLoader().
+Creates a header with Clerk's prebuilt components to allow users to sign in and out, and display different content for signed-in and signed-out users.
+This example uses the following components:
+
+<Show when="signed-in">: Children of this component can only be seen while signed in.
+<Show when="signed-out">: Children of this component can only be seen while signed out.
+<UserButton />: Shows the signed-in user's avatar. Selecting it opens a dropdown menu with account management options.
+<SignInButton />: An unstyled component that links to the sign-in page or displays the sign-in modal. In this example, since no props or environment variables are set for the sign-in URL, this component links to the Account Portal sign-in page.
+<SignUpButton />: An unstyled component that links to the sign-up page or displays the sign-up modal. In this example, since no props or environment variables are set for the sign-up URL, this component links to the Account Portal sign-up page.
+app/root.tsx
+import { ClerkProvider, Show, UserButton, SignInButton, SignUpButton } from '@clerk/react-router'
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from 'react-router'
+import { clerkMiddleware, rootAuthLoader } from '@clerk/react-router/server'
+
+import type { Route } from './+types/root'
+import stylesheet from './app.css?url'
+
+export const middleware: Route.MiddlewareFunction[] = [clerkMiddleware()]
+
+export const loader = (args: Route.LoaderArgs) => rootAuthLoader(args)
+
+export const links: Route.LinksFunction = () => [
+  { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+  {
+    rel: 'preconnect',
+    href: 'https://fonts.gstatic.com',
+    crossOrigin: 'anonymous',
+  },
+  {
+    rel: 'stylesheet',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap',
+  },
+  { rel: 'stylesheet', href: stylesheet },
+]
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <Meta />
+        <Links />
+      </head>
+      <body>
+        {children}
+        <ScrollRestoration />
+        <Scripts />
+      </body>
+    </html>
+  )
+}
+
+export default function App({ loaderData }: Route.ComponentProps) {
+  return (
+    <ClerkProvider loaderData={loaderData}>
+      <header className="flex items-center justify-center py-8 px-4">
+        <Show when="signed-out">
+          <SignInButton />
+          <SignUpButton />
+        </Show>
+        <Show when="signed-in">
+          <UserButton />
+        </Show>
+      </header>
+      <Outlet />
+    </ClerkProvider>
+  )
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  let message = 'Oops!'
+  let details = 'An unexpected error occurred.'
+  let stack: string | undefined
+
+  if (isRouteErrorResponse(error)) {
+    message = error.status === 404 ? '404' : 'Error'
+    details = error.status === 404 ? 'The requested page could not be found.' : error.statusText || details
+  } else if (import.meta.env.DEV && error && error instanceof Error) {
+    details = error.message
+    stack = error.stack
+  }
+
+  return (
+    <main className="pt-16 p-4 container mx-auto">
+      <h1>{message}</h1>
+      <p>{details}</p>
+      {stack && (
+        <pre className="w-full p-4 overflow-x-auto">
+          <code>{stack}</code>
+        </pre>
+      )}
+    </main>
+  )
+}
+Expand code
+Run your project
+Run your project with the following command:
+
+npm
+pnpm
+yarn
+bun
+terminal
+npm run dev
+Create your first user
+Visit your app's homepage at http://localhost:5173 and select "Sign up" on the page to create your first user.
+
