@@ -303,58 +303,109 @@ function findServesInText(text: string): number | null {
   return null;
 }
 
-export async function extractRecipeFromUrl(url: string): Promise<ExtractedRecipe> {
+const BOT_PHRASES = [
+  "captcha", "cloudflare", "access denied", "403 forbidden",
+  "robot", "automated", "bot detection", "human verification",
+  "stopping scalpers", "are you human", "unusual traffic",
+  "ddos", "ray id", "please verify", "checking your browser",
+];
+
+function isBotBlocked(html: string, status: number): boolean {
+  if (status === 403 || status === 429 || status === 503) return true;
+  const lower = html.slice(0, 8000).toLowerCase();
+  return BOT_PHRASES.some((p) => lower.includes(p));
+}
+
+const HEADERS_CHROME = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+  Accept:
+    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+  "Accept-Encoding": "gzip, deflate, br",
+  "Cache-Control": "max-age=0",
+  "Upgrade-Insecure-Requests": "1",
+  "Sec-Fetch-Dest": "document",
+  "Sec-Fetch-Mode": "navigate",
+  "Sec-Fetch-Site": "none",
+  "Sec-Fetch-User": "?1",
+  "Sec-Ch-Ua": '"Google Chrome";v="125", "Chromium";v="125", "Not.A/Brand";v="24"',
+  "Sec-Ch-Ua-Mobile": "?0",
+  "Sec-Ch-Ua-Platform": '"macOS"',
+};
+
+const HEADERS_SAFARI = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15",
+  Accept:
+    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+  "Accept-Encoding": "gzip, deflate, br",
+  "Cache-Control": "no-cache",
+  "Upgrade-Insecure-Requests": "1",
+};
+
+async function fetchHtml(url: string, headers: Record<string, string>): Promise<{ html: string; status: number }> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
+  const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const res = await fetch(url, {
       signal: controller.signal,
       redirect: "follow",
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
-        Accept:
-          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Accept-Encoding": "gzip, deflate",
-        "Cache-Control": "no-cache",
-        "Upgrade-Insecure-Requests": "1",
-      },
+      headers,
     });
-    if (!res.ok) throw new Error(`Failed to fetch (${res.status})`);
     const html = await res.text();
-
-    // Try JSON-LD first.
-    let name: string | null = null;
-    let servings: number | null = null;
-    let ingredients: string[] = [];
-    let method = "";
-    for (const block of extractJsonLdBlocks(html)) {
-      const recipe = findRecipeNode(block);
-      if (!recipe) continue;
-      name = name ?? asString(recipe["name"]);
-      if (servings === null) servings = parseYield(recipe["recipeYield"]);
-      const ldIngredients = parseIngredientsList(recipe["recipeIngredient"]);
-      if (ldIngredients.length > ingredients.length) ingredients = ldIngredients;
-      const ldMethod = parseInstructions(recipe["recipeInstructions"]);
-      if (ldMethod && ldMethod.length > method.length) method = ldMethod;
-    }
-
-    // Fallbacks.
-    if (!name) name = findOgTitle(html);
-
-    const text = stripHtml(html);
-    if (ingredients.length === 0 || !method) {
-      const heuristic = parseText(text);
-      if (ingredients.length === 0) ingredients = heuristic.ingredients;
-      if (!method) method = heuristic.method;
-    }
-    if (servings === null) servings = findServesInText(text);
-
-    const proteinGuess = inferProtein(name, ingredients);
-
-    return { name, proteinGuess, servings, ingredients, method };
+    return { html, status: res.status };
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function extractRecipeFromUrl(url: string): Promise<ExtractedRecipe> {
+  // Try Chrome headers first, fall back to Safari on bot detection.
+  let html: string;
+  let status: number;
+
+  ({ html, status } = await fetchHtml(url, HEADERS_CHROME));
+
+  if (isBotBlocked(html, status)) {
+    // Brief pause then retry with Safari UA.
+    await new Promise((r) => setTimeout(r, 800));
+    ({ html, status } = await fetchHtml(url, HEADERS_SAFARI));
+  }
+
+  if (!html || isBotBlocked(html, status)) {
+    throw new Error("BLOCKED");
+  }
+
+  // Try JSON-LD first.
+  let name: string | null = null;
+  let servings: number | null = null;
+  let ingredients: string[] = [];
+  let method = "";
+  for (const block of extractJsonLdBlocks(html)) {
+    const recipe = findRecipeNode(block);
+    if (!recipe) continue;
+    name = name ?? asString(recipe["name"]);
+    if (servings === null) servings = parseYield(recipe["recipeYield"]);
+    const ldIngredients = parseIngredientsList(recipe["recipeIngredient"]);
+    if (ldIngredients.length > ingredients.length) ingredients = ldIngredients;
+    const ldMethod = parseInstructions(recipe["recipeInstructions"]);
+    if (ldMethod && ldMethod.length > method.length) method = ldMethod;
+  }
+
+  // Fallbacks.
+  if (!name) name = findOgTitle(html);
+
+  const text = stripHtml(html);
+  if (ingredients.length === 0 || !method) {
+    const heuristic = parseText(text);
+    if (ingredients.length === 0) ingredients = heuristic.ingredients;
+    if (!method) method = heuristic.method;
+  }
+  if (servings === null) servings = findServesInText(text);
+
+  const proteinGuess = inferProtein(name, ingredients);
+
+  return { name, proteinGuess, servings, ingredients, method };
 }
