@@ -1,0 +1,7 @@
+{
+  "buildCommand": "cd ../.. && pnpm install --frozen-lockfile && pnpm --filter @workspace/db exec tsc -b --force && pnpm --filter @workspace/api-zod exec tsc -b --force && pnpm --filter @workspace/api-client-react exec tsc -b --force && pnpm --filter @workspace/meal-decider run build",
+  "outputDirectory": "dist/public",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

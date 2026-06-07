@@ -7,6 +7,7 @@ import {
   SignUp,
   Show,
   useClerk,
+  useAuth,
 } from "@clerk/react";
 import { shadcn } from "@clerk/themes";
 import { Toaster } from "@/components/ui/toaster";
@@ -21,6 +22,7 @@ import ShoppingPage from "@/pages/shopping";
 import SettingsPage from "@/pages/settings";
 import SharePage from "@/pages/share";
 import LandingPage from "@/pages/landing";
+import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +35,7 @@ const queryClient = new QueryClient({
 
 const clerkPubKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL as string | undefined;
+const apiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || null;
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 if (!clerkPubKey) {
@@ -193,6 +196,23 @@ function ClerkQueryClientCacheInvalidator() {
   return null;
 }
 
+function ClerkApiSync() {
+  const { getToken } = useAuth();
+
+  useEffect(() => {
+    if (apiUrl) {
+      setBaseUrl(apiUrl);
+      setAuthTokenGetter(() => getToken());
+    }
+    return () => {
+      setBaseUrl(null);
+      setAuthTokenGetter(null);
+    };
+  }, [getToken]);
+
+  return null;
+}
+
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
 
@@ -221,6 +241,7 @@ function ClerkProviderWithRoutes() {
       routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
     >
       <QueryClientProvider client={queryClient}>
+        <ClerkApiSync />
         <ClerkQueryClientCacheInvalidator />
         <TooltipProvider>
           <Switch>

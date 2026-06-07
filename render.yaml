@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: mealdecider-api
+    runtime: node
+    plan: free
+    buildCommand: "pnpm install --frozen-lockfile && pnpm --filter @workspace/db exec tsc -b --force && pnpm --filter @workspace/api-zod exec tsc -b --force && pnpm --filter @workspace/api-server run build"
+    startCommand: "pnpm --filter @workspace/api-server run start"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
