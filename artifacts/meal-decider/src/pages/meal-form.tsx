@@ -60,7 +60,7 @@ const mealSchema = z.object({
   isHidden: z.boolean(),
   tags: z.array(z.string()),
   servings: z.coerce.number().int().min(1, "Must serve at least 1").max(20, "Max 20"),
-  ingredients: z.array(z.object({ value: z.string().min(1, "Ingredient cannot be empty") })).min(1, "At least one ingredient is required"),
+  ingredients: z.array(z.object({ value: z.string() })),
   notes: z.string().nullable().optional(),
   recipeText: z.string().nullable().optional(),
   recipeURL: z.string().url("Must be a valid URL").or(z.literal("")).nullable().optional(),
@@ -218,7 +218,7 @@ export default function MealFormPage() {
   const onSubmit = (data: MealFormValues) => {
     const payload = {
       ...data,
-      ingredients: data.ingredients.map(i => i.value),
+      ingredients: data.ingredients.map(i => i.value).filter(v => v.trim() !== ""),
     };
 
     if (isEditing && id) {
@@ -403,15 +403,16 @@ export default function MealFormPage() {
                       <FormControl>
                         <RadioGroup
                           onValueChange={field.onChange}
-                          defaultValue={field.value}
+                          value={field.value}
                           className="flex gap-2"
                         >
                           {["Lunch", "Dinner", "Both"].map((type) => (
                             <FormItem key={type} className="flex items-center space-x-0 space-y-0 relative flex-1">
                               <FormControl>
-                                <RadioGroupItem value={type} className="sr-only" />
+                                <RadioGroupItem value={type} id={`meal-type-${type}`} className="sr-only" />
                               </FormControl>
                               <Label
+                                htmlFor={`meal-type-${type}`}
                                 className={`w-full text-center px-3 py-2 border rounded-md cursor-pointer transition-colors ${
                                   field.value === type
                                     ? "bg-primary text-primary-foreground border-primary"
